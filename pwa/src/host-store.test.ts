@@ -89,6 +89,43 @@ describe('host store', () => {
     expect(host.sessions.value).toHaveLength(1)
   })
 
+  it('reads the separators with the lists, and does without them where the computer sends none', async () => {
+    const remote = new FakeRemote()
+    remote.handlers[IpcInvoke.sectionsList] = () => [{ id: 'default', name: 'Projekte' }, { id: 's1', name: 'Apps', path: '/apps' }, 'kaputt']
+    const host = createHostStore(remote)
+    await host.show(PC)
+    expect(host.sections.value.map((s) => s.id)).toEqual(['default', 's1'])
+    host.onEvents(PC, [{ ch: IpcEvent.sectionsChanged, args: [[{ id: 'default', name: 'Alles' }]] }])
+    expect(host.sections.value.map((s) => s.name)).toEqual(['Alles'])
+
+    // An older computer: no separators, the chats all the same.
+    const older = new FakeRemote()
+    const other = createHostStore(older)
+    await other.show(PC)
+    expect(other.list.loaded).toBe(true)
+    expect(other.sections.value).toEqual([])
+    expect(other.sessions.value).toHaveLength(2)
+  })
+
+  it('starts a chat in a project and has it in the list before the computer says so', async () => {
+    const remote = new FakeRemote()
+    remote.handlers[IpcInvoke.sessionsCreate] = ([input]) => meta('neu', { projectId: (input as { projectId: string }).projectId, updatedAt: 9 })
+    const host = createHostStore(remote)
+    await host.show(PC)
+    const created = await host.create({ projectId: 'p1', cwd: '/x/web' })
+    expect(created.id).toBe('neu')
+    expect(remote.calls.at(-1)).toMatchObject({ instance: PC, ch: IpcInvoke.sessionsCreate, args: [{ projectId: 'p1', cwd: '/x/web' }] })
+    expect(host.sessions.value.map((m) => m.id)).toEqual(['neu', 'a', 'b'])
+
+    // The computer's list came first: no second row.
+    host.onEvents(PC, [{ ch: IpcEvent.sessionsChanged, args: [[meta('a'), meta('b'), meta('neu')]] }])
+    await host.create({ projectId: 'p1' })
+    expect(host.sessions.value.filter((m) => m.id === 'neu')).toHaveLength(1)
+
+    remote.handlers[IpcInvoke.sessionsCreate] = () => null
+    await expect(host.create({ projectId: 'p1' })).rejects.toThrow('Der Computer hat den Chat nicht angelegt.')
+  })
+
   it('says why the lists did not come', async () => {
     const remote = new FakeRemote()
     remote.handlers[IpcInvoke.sessionsList] = () => {

@@ -274,6 +274,12 @@ Der Server schickt alle 30 Sekunden ein Ping; wer bis zum nächsten nicht mit Po
 getrennt. Browser und Node antworten von selbst. Wer neu verbindet, sollte zwischen den Versuchen
 zunehmend länger warten.
 
+Ein Browser sieht diese Pings nicht. Stirbt eine Verbindung ohne Close (Ruhezustand, gesperrtes Handy,
+anderes Netz), gilt sie beim Client noch minutenlang als offen. Um das zu prüfen, eignet sich
+`{ t: "instances", id }`: Der Server beantwortet es immer, und es ändert nichts. Die Clients von Nexa
+fragen so, wenn 20 Sekunden lang nichts kam oder das Gerät wieder in den Vordergrund kommt. Bleibt die
+Antwort aus, verbinden sie sofort neu.
+
 ## Kopplungscode
 
 Den Kopplungscode erzeugt und liest nur der Client; der Server kennt ihn nicht. Ein schon gekoppeltes

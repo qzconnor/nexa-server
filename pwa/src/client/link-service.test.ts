@@ -195,6 +195,25 @@ describe('LinkService', () => {
     expect(await remote.request(computer.instance, 'hello', {})).toEqual({ name: 'Werkstatt', ...HELLO })
   })
 
+  it('fails what waits for an answer as soon as the connection goes, and logs in again', async () => {
+    const computer = await startComputer()
+    const { link } = startLink()
+    await link.init()
+    const remote = new RemoteClient({ link: { sendToDevice: (to, kind, data) => link.sendToDevice(to, kind, data), online: () => link.online() } })
+    link.on('disconnected', () => remote.onDisconnected())
+    let logins = 0
+    link.on('connected', () => logins++)
+    await link.pair({ code: await computer.pairingCode(), name: 'iPhone' })
+    await until(() => link.getState().devices.some((d) => d.id === computer.instance && d.trusted), 'the computer to be a member')
+    const before = logins
+
+    // The computer answers nothing but `hello`: without the loss this would wait for its timeout (30 s).
+    const waiting = remote.invoke(computer.instance, 'sessions:list', [])
+    link['active']!.connection['socket']!.close()
+    await expect(waiting).rejects.toMatchObject({ body: { code: 'offline' } })
+    await until(() => logins > before, 'the next login')
+  })
+
   it('takes only a pairing code for its own server, and each code once', async () => {
     const computer = await startComputer()
     const { link } = startLink()

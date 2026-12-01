@@ -242,6 +242,30 @@ describe('host store', () => {
     expect(host.chats.get('a')?.older).toBe(0)
   })
 
+  it('keeps the older items it has when it reads a chat anew, so the timeline stays where it was', async () => {
+    const remote = new FakeRemote()
+    remote.handlers[SESSIONS_OLDER] = () => ({ items: [user('u0'), answer('a0')], older: 1 })
+    const host = createHostStore(remote)
+    await host.show(PC)
+    await host.open('a')
+    await host.loadOlder('a')
+    expect(host.chats.get('a')?.items.map((i) => i.id)).toEqual(['u0', 'a0', 'u1', 'a1'])
+
+    // A new turn came meanwhile; the computer's page now begins at its prompt.
+    remote.handlers[IpcInvoke.sessionsOpen] = ([id]) => ({ meta: meta(id as string), items: [user('u1'), answer('a1'), user('u2')], runtime: running, older: 3 })
+    await host.resync(PC)
+    const chat = host.chats.get('a')!
+    expect(chat.items.map((i) => i.id)).toEqual(['u0', 'a0', 'u1', 'a1', 'u2'])
+    expect(chat.index.get('u2')).toBe(4)
+    expect(chat.older).toBe(1)
+
+    // Its history changed (fewer before the page than kept here): only what it sent.
+    remote.handlers[IpcInvoke.sessionsOpen] = ([id]) => ({ meta: meta(id as string), items: [user('u1'), user('u3')], runtime: running, older: 1 })
+    await host.resync(PC)
+    expect(chat.items.map((i) => i.id)).toEqual(['u1', 'u3'])
+    expect(chat.older).toBe(1)
+  })
+
   it('drops late answers of the computer shown before', async () => {
     const remote = new FakeRemote()
     const host = createHostStore(remote)

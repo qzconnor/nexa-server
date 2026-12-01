@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight, FolderX, SearchX } from '@lucide/vue'
+import { ChevronRight, FolderX, MessagesSquare, SearchX } from '@lucide/vue'
 import { computed } from 'vue'
 import { isOpen, setOpen } from '../../chats-view'
 import { host } from '../../host'
@@ -14,9 +14,12 @@ import ProjectNode from './ProjectNode.vue'
 /**
  * A computer's chats by projects, as its sidebar shows them: the separators in its order, under each its
  * projects with their chats in the folders they work in. A separator that stands for a folder shows the
- * chats of the folder itself right below its heading. Searching, only what has a chat that was found.
+ * chats of the folder itself right below its heading. Searching or under „Aktiv“ (`live`: `chats` are
+ * those that run), only what has a chat left, as the app's sidebar does with its filter.
  */
-const props = defineProps<{ instance: string; chats: readonly SessionMeta[]; searching: boolean }>()
+const props = defineProps<{ instance: string; chats: readonly SessionMeta[]; searching: boolean; live: boolean }>()
+
+const filtered = computed(() => props.searching || props.live)
 
 interface SectionGroup {
   section: ProjectSection
@@ -48,7 +51,7 @@ const groups = computed<SectionGroup[]>(() => {
       const list = byProject.value.get(project.id) ?? []
       return { project, count: list.length, tree: projectTree(project.id, project.path, list) }
     })
-    .filter((entry) => !props.searching || entry.count)
+    .filter((entry) => !filtered.value || entry.count)
   return sections.value
     .map((section): SectionGroup => {
       const own = entries.filter((entry) => sectionIdOf(entry.project, sections.value) === section.id)
@@ -70,7 +73,7 @@ const loose = computed(() => {
   return props.chats.filter((meta) => !known.has(meta.projectId))
 })
 
-// Open or folded as in the computer's sidebar, until changed here; open while searching.
+// Open or folded as in the computer's sidebar, until changed here (under „Aktiv“ open, chats-view.ts); open while searching.
 const sectionOpen = (section: ProjectSection) => props.searching || isOpen(props.instance, 'section', section.id, !section.collapsed)
 
 function toggle(section: ProjectSection): void {
@@ -80,11 +83,21 @@ function toggle(section: ProjectSection): void {
 
 <template>
   <div v-if="!groups.length && !loose.length" class="flex flex-col items-center gap-2 px-4 py-16 text-center">
-    <component :is="searching ? SearchX : FolderX" class="size-7 text-muted-foreground" />
-    <p class="font-medium">{{ searching ? 'Kein Chat passt' : 'Noch keine Projekte' }}</p>
-    <p class="max-w-xs text-sm text-muted-foreground">
-      {{ searching ? 'Gesucht wird in Titel, Projekt und letzter Nachricht.' : 'Ein Projekt ist ein Ordner, in dem die Agents arbeiten. Du legst es in Nexa auf dem Computer an.' }}
-    </p>
+    <component :is="searching ? SearchX : live ? MessagesSquare : FolderX" class="size-7 text-muted-foreground" />
+    <template v-if="searching">
+      <p class="font-medium">{{ live ? 'Kein laufender Chat passt' : 'Kein Chat passt' }}</p>
+      <p class="max-w-xs text-sm text-muted-foreground">Gesucht wird in Titel, Projekt und letzter Nachricht.</p>
+    </template>
+    <template v-else-if="live">
+      <p class="font-medium">Gerade läuft kein Chat</p>
+      <p class="max-w-xs text-sm text-muted-foreground">Einer läuft ab der Nachricht, die du ihm schickst, bis er beendet wird.</p>
+    </template>
+    <template v-else>
+      <p class="font-medium">Noch keine Projekte</p>
+      <p class="max-w-xs text-sm text-muted-foreground">
+        Ein Projekt ist ein Ordner, in dem die Agents arbeiten. Du legst es in Nexa auf dem Computer an.
+      </p>
+    </template>
   </div>
   <template v-else>
     <section v-for="group in groups" :key="group.section.id" :aria-label="group.section.name">

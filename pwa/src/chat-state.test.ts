@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chatState, groupState } from './chat-state'
+import { chatState, groupState, isLive } from './chat-state'
 import type { SessionMeta } from './shared/types'
 
 function meta(patch: Partial<SessionMeta> = {}): SessionMeta {
@@ -25,6 +25,15 @@ describe('chat state', () => {
     expect(chatState(meta(), { status: 'starting', connected: false })).toBe('running')
     expect(chatState(meta(), { status: 'waiting', connected: true })).toBe('waiting')
     expect(chatState(meta(), { status: 'error', connected: false })).toBe('error')
+  })
+
+  it('counts a chat as live while its CLI is up or a turn starts, runs or waits', () => {
+    expect(isLive({ status: 'idle', connected: false })).toBe(false)
+    expect(isLive({ status: 'error', connected: false })).toBe(false)
+    expect(isLive({ status: 'idle', connected: true })).toBe(true)
+    expect(isLive({ status: 'starting', connected: false })).toBe(true)
+    expect(isLive({ status: 'running', connected: false })).toBe(true)
+    expect(isLive({ status: 'waiting', connected: false })).toBe(true)
   })
 
   it('shows one spinner for a group at work and a dot for the most urgent of the rest', () => {

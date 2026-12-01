@@ -6,7 +6,8 @@ const widths = reactive(new Map<symbol, number>())
  * The width of the page's scrollbar: 0 where scrollbars float over the page (phones), about 15 px in a
  * desktop browser. Header and dock float over the page across its whole width, the page's column only
  * across what its scrollbar leaves; they leave the same room on the right (`.px-dock`), or the column
- * sits left of them by half a scrollbar.
+ * sits left of them by half a scrollbar. The scrollers reserve that room even where nothing scrolls
+ * (`scrollbar-gutter-stable`), so it doesn't change from a short page to a long one.
  */
 export const scrollbarWidth = computed(() => Math.max(0, ...widths.values()))
 

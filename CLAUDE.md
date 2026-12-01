@@ -80,9 +80,9 @@ Vor dem Abschluss einer Änderung: `npm run typecheck` und `npm test`.
   `pwa/src/client/`: Verbindung zu Server und Computern, teils Kopien aus der App, teils eigen (IndexedDB,
   Koppeln als `controller`). `pwa/src/host-store.ts`: der gezeigte Computer (Chats, Laufzustände, offene
   Chats, Ereignisse), wie `stores/sessions.ts` der App; `pwa/src/components/chat/`: die Zeitleiste eines Chats.
-  `pwa/src/components/chats/`: die Chat-Liste eines Computers, „Neueste“ oder nach Projekten wie die
-  Seitenleiste der App (`lib/session-tree.ts`), und neue Chats (`new-chat.ts`); Ansicht und Aufklappen merkt
-  `pwa/src/chats-view.ts` je Gerät. `pwa/src/scrollbar.ts`: Header, Dock und Eingabe lassen den Platz des
+  `pwa/src/components/chats/`: die Chats eines Computers nach Projekten wie die Seitenleiste der App
+  (`lib/session-tree.ts`), „Alle“ oder „Aktiv“ (`isLive` in `chat-state.ts`), und neue Chats (`new-chat.ts`);
+  Ansicht und Aufklappen merkt `pwa/src/chats-view.ts` je Gerät. `pwa/src/scrollbar.ts`: Header, Dock und Eingabe lassen den Platz des
   Scrollbalkens frei (`.px-dock`), damit sie mit der Seite fluchten.
   `pwa/src/inbox-store.ts`: die Inbox über alle Computer (`sessions:inbox`, neu geholt nach Ereignissen).
   `pwa/src/watches.ts`: Host-Store und Inbox beobachten Computer gemeinsam über einen `setWatch`.

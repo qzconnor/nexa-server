@@ -10,17 +10,11 @@ import ChatMark from '../ChatMark.vue'
 
 /**
  * A chat in the chats tab, like a messenger's row: its CLI's mark with what it does now, its title and
- * time, below where it works and its last words.
+ * time, below its last words. It stands under its project, which therefore isn't in the row.
  */
-const props = defineProps<{
-  instance: string
-  meta: SessionMeta
-  /** Before its last words, e.g. its project; under its project the row needs none. */
-  place?: string
-}>()
+const props = defineProps<{ instance: string; meta: SessionMeta }>()
 
 const state = computed(() => chatState(props.meta, host.runtime(props.meta.id)))
-const line = computed(() => [props.place, props.meta.preview].filter(Boolean).join(' · '))
 </script>
 
 <template>
@@ -38,7 +32,7 @@ const line = computed(() => [props.place, props.meta.preview].filter(Boolean).jo
         </span>
       </span>
       <span class="mt-0.5 flex items-center gap-2">
-        <span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">{{ line || 'Noch keine Nachrichten' }}</span>
+        <span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">{{ meta.preview || 'Noch keine Nachrichten' }}</span>
         <span v-if="state === 'unread'" class="size-2.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
       </span>
     </span>

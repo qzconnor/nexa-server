@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { LoaderCircle, MessagesSquare, Search, SearchX, SquarePen, X } from '@lucide/vue'
+import { LoaderCircle, Search, SquarePen, X } from '@lucide/vue'
 import { computed, provide, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { isLive } from '../chat-state'
 import { chatsView, type ChatsView } from '../chats-view'
 import { host } from '../host'
 import { levelAllows, type RemoteLevel } from '../shared/remote'
-import ChatRow from './chats/ChatRow.vue'
 import NewChatPane from './chats/NewChatPane.vue'
 import ProjectChats from './chats/ProjectChats.vue'
 import { NEW_CHAT, newChatKey } from './chats/new-chat'
 
 /**
  * The chats of a computer in the glass of the bars, each with its CLI's mark and what it does now as a
- * badge on it, like a messenger's list: the latest first (pinned on top), or by projects as in the app's
- * sidebar. A new chat starts in a project picked beside the search, or by the „+“ of a project.
+ * badge on it, by projects as in the app's sidebar: all of them, or those that run („Aktiv“). A new chat
+ * starts in a project picked beside the search, or by the „+“ of a project.
  */
 const props = defineProps<{ instance: string; level: RemoteLevel }>()
 const router = useRouter()
@@ -25,15 +25,11 @@ watch(
 )
 
 const VIEWS: { id: ChatsView; label: string }[] = [
-  { id: 'recent', label: 'Neueste' },
-  { id: 'projects', label: 'Projekte' },
+  { id: 'all', label: 'Alle' },
+  { id: 'live', label: 'Aktiv' },
 ]
 
-/** Rows at first: a phone needn't lay out hundreds of chats to show the top of the list. */
-const PAGE = 50
 const query = ref('')
-const limit = ref(PAGE)
-watch(query, () => (limit.value = PAGE))
 
 const words = computed(() => query.value.toLowerCase().split(/\s+/).filter(Boolean))
 const projectNames = computed(() => new Map(host.projects.value.map((p) => [p.id, p.name])))
@@ -48,6 +44,9 @@ const chats = computed(() => {
     })
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updatedAt - a.updatedAt)
 })
+const live = computed(() => chats.value.filter((m) => isLive(host.runtime(m.id))))
+/** On the switch, how many chats each side shows, as in the app; searching, how many of them were found. */
+const counts = computed<Record<ChatsView, number>>(() => ({ all: chats.value.length, live: live.value.length }))
 
 // Starting a chat ---------------------------------------------------------------------------------
 
@@ -110,12 +109,12 @@ provide(NEW_CHAT, { allowed: canStart, busy, start: (projectId, cwd) => void sta
       <NewChatPane v-if="canStart" v-model:open="picking" />
     </div>
 
-    <!-- The latest first, or by projects: one pane for both that slides, like the dock's. -->
-    <div role="radiogroup" aria-label="Chats ordnen" class="glass bar-round pane-edge relative grid h-10 grid-cols-2 gap-1 border border-foreground/10 p-1">
+    <!-- All chats or those that run: one pane for both that slides, like the dock's. -->
+    <div role="radiogroup" aria-label="Welche Chats die Projekte zeigen" class="glass bar-round pane-edge relative grid h-10 grid-cols-2 gap-1 border border-foreground/10 p-1">
       <span
         aria-hidden="true"
         class="absolute inset-y-1 left-1 w-[calc((100%_-_0.75rem)/2)] rounded-full border border-foreground/10 bg-foreground/10 shadow-sm transition-[translate] duration-[400ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
-        :style="{ translate: chatsView === 'projects' ? 'calc(100% + 0.25rem) 0' : '0 0' }"
+        :style="{ translate: chatsView === 'live' ? 'calc(100% + 0.25rem) 0' : '0 0' }"
       />
       <button
         v-for="view in VIEWS"
@@ -128,6 +127,7 @@ provide(NEW_CHAT, { allowed: canStart, busy, start: (projectId, cwd) => void sta
         @click="chatsView = view.id"
       >
         {{ view.label }}
+        <span class="ml-1 text-xs tabular-nums opacity-60">{{ counts[view.id] }}</span>
       </button>
     </div>
 
@@ -146,30 +146,6 @@ provide(NEW_CHAT, { allowed: canStart, busy, start: (projectId, cwd) => void sta
       <LoaderCircle class="size-4 animate-spin" />
       Lädt die Chats …
     </div>
-    <ProjectChats v-else-if="chatsView === 'projects'" :instance="instance" :chats="chats" :searching="words.length > 0" />
-    <div v-else-if="!chats.length" class="flex flex-col items-center gap-2 px-4 py-16 text-center">
-      <component :is="query ? SearchX : MessagesSquare" class="size-7 text-muted-foreground" />
-      <p class="font-medium">{{ query ? 'Kein Chat passt' : 'Noch keine Chats' }}</p>
-      <p class="max-w-xs text-sm text-muted-foreground">
-        {{ query ? 'Gesucht wird in Titel, Projekt und letzter Nachricht.' : 'Chats, die du auf diesem Computer anfängst, erscheinen hier.' }}
-      </p>
-    </div>
-    <template v-else>
-      <ul class="glass card-round pane-edge border border-foreground/10 p-1.5">
-        <li v-for="(meta, i) in chats.slice(0, limit)" :key="meta.id">
-          <!-- Inset as far as the text, as in a phone's lists: the marks stand on their own. -->
-          <div v-if="i > 0" class="mr-3 ml-[3.9rem] h-px bg-foreground/[0.07]" aria-hidden="true" />
-          <ChatRow :instance="instance" :meta="meta" :place="projectNames.get(meta.projectId) ?? 'Ohne Projekt'" />
-        </li>
-      </ul>
-      <button
-        v-if="chats.length > limit"
-        type="button"
-        class="glass bar-round pane-edge h-11 w-full border border-foreground/10 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        @click="limit += PAGE"
-      >
-        Weitere {{ Math.min(PAGE, chats.length - limit) }} von {{ chats.length - limit }} anzeigen
-      </button>
-    </template>
+    <ProjectChats v-else :instance="instance" :chats="chatsView === 'live' ? live : chats" :searching="words.length > 0" :live="chatsView === 'live'" />
   </section>
 </template>

@@ -11,6 +11,14 @@ export function chatState(meta: SessionMeta, runtime: SessionRuntime): ChatState
   return isUnread(meta) ? 'unread' : null
 }
 
+/**
+ * The chat runs, for „Aktiv“ as in the app's sidebar (its lib/chat-state.ts): its CLI is up, idle or
+ * not, until the chat ends. While it starts the process may not count as up yet, it runs all the same.
+ */
+export function isLive(runtime: SessionRuntime): boolean {
+  return runtime.connected || runtime.status === 'starting' || runtime.status === 'running' || runtime.status === 'waiting'
+}
+
 export type GroupSignal = Exclude<ChatState, 'running' | null>
 
 /** The most urgent first: a question to answer before a failure before news. */

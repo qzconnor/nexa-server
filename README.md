@@ -119,11 +119,12 @@ eigener Code.
 
 Stand:
 - Koppeln und Abmelden. Die Computer des Namespace stehen mit dem, was sie dem Handy erlauben.
-- Die Chats eines Computers: Liste mit Suche, darin was gerade läuft, wartet oder ungelesen ist. Umschaltbar
-  zwischen „Neueste“ und „Projekte“: wie die Seitenleiste der Desktop-App, mit Trennern, Projekten und den
-  Ordnern, in denen die Chats arbeiten. Auf- und Zuklappen gilt nur auf diesem Gerät.
-- Ab der Stufe „Prompts senden“ neue Chats anlegen: neben der Suche in einem Projekt nach Wahl, in der
-  Projektansicht mit „+“ an einem Projekt oder Ordner. Der Chat startet mit den Vorgaben des Computers.
+- Die Chats eines Computers wie in der Seitenleiste der Desktop-App: mit Trennern, Projekten und den Ordnern,
+  in denen die Chats arbeiten, mit Suche, darin was gerade läuft, wartet oder ungelesen ist. Umschaltbar
+  zwischen „Alle“ und „Aktiv“ (nur die Chats, die laufen), jeweils mit ihrer Zahl. Auf- und Zuklappen gilt
+  nur auf diesem Gerät.
+- Ab der Stufe „Prompts senden“ neue Chats anlegen: neben der Suche in einem Projekt nach Wahl, mit „+“ an
+  einem Projekt oder Ordner. Der Chat startet mit den Vorgaben des Computers.
   Neue Projekte legt man in Nexa am Computer an.
 - Einen Chat lesen, live: Antworten, Werkzeuge, Agents, Rückfragen, ältere Nachrichten beim Hochscrollen.
   Was von selbst aufgeklappt ist, stellt jedes Gerät unter Einstellungen › Chatverlauf ein: Gedanken,

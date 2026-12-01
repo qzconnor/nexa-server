@@ -19,6 +19,7 @@ import type {
   CommandOption,
   CommandStatus,
   DeepPartial,
+  FileEditHit,
   FolderPromptInfo,
   McpAuthStart,
   McpServerInfo,
@@ -54,6 +55,7 @@ import type { ServerLinkApi } from './server-link'
 import type { StartCommandsApi } from './start-commands'
 import type { TerminalsApi } from './terminals'
 import type { VoiceApi } from './voice'
+import type { WslDistroInfo } from './wsl'
 
 /** Request/response channels (ipcRenderer.invoke ↔ ipcMain.handle). */
 export const IpcInvoke = {
@@ -66,6 +68,8 @@ export const IpcInvoke = {
   appPickFiles: 'app:pick-files',
   appSaveImage: 'app:save-image',
   appListFonts: 'app:list-fonts',
+  appWslDistros: 'app:wsl-distros',
+  appWslHome: 'app:wsl-home',
   /** The main window's answer to a question of the main process (`IpcEvent.appDialog`). */
   appDialogAnswer: 'app:dialog-answer',
   /** The questions still open, for a main window that starts listening. */
@@ -157,6 +161,7 @@ export const IpcInvoke = {
   sessionsRestart: 'sessions:restart',
   sessionsResumeAtReset: 'sessions:resume-at-reset',
   sessionsSearch: 'sessions:search',
+  sessionsEditedBy: 'sessions:edited-by',
   sessionsMove: 'sessions:move',
   sessionsCompact: 'sessions:compact',
   sessionsFork: 'sessions:fork',
@@ -282,6 +287,10 @@ export interface NexaApi {
     saveImage(data: Uint8Array, mime: string): Promise<string>
     /** The installed font families, for the font pickers of the settings. */
     listFonts(): Promise<string[]>
+    /** The WSL distributions for a project in one (shared/wsl.ts); empty without WSL. */
+    wslDistros(): Promise<WslDistroInfo[]>
+    /** The home folder of a distribution as Windows reaches it, starting it if need be. */
+    wslHome(distro: string): Promise<string>
     pathForFile(file: File): string
     /** What the main process asks or tells (quitting while chats work, …): in the app, never a native box. */
     onDialog(cb: (request: AppDialogRequest) => void): Unsubscribe
@@ -471,6 +480,8 @@ export interface NexaApi {
     resumeAtReset(id: string, on: boolean): Promise<void>
     /** Chats whose prompts and answers hold every word of `query`; empty: reads them ahead for the next search. */
     search(query: string): Promise<SessionSearchHit[]>
+    /** The chats whose agent wrote the file at `path` (absolute), the latest write first. */
+    editedBy(path: string): Promise<FileEditHit[]>
     /** Into another project or folder: the chat goes on there with its conversation (not while its CLI works). */
     move(id: string, target: SessionMoveInput): Promise<SessionMeta>
     /** Has the chat's CLI compact its conversation now (Codex; Claude Code gets `/compact` as a prompt). */

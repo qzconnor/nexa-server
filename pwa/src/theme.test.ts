@@ -5,7 +5,7 @@ import { themes, themeTokens } from './theme'
 const block = (start: string) => css.slice(css.indexOf(start), css.indexOf('\n}', css.indexOf(start)))
 const declared = (text: string) => new Set([...text.matchAll(/^\s*(--[\w-]+):/gm)].map((match) => match[1]!))
 /** Tokens main.css sets itself rather than taking them from the theme. */
-const OWN = new Set([...declared(block('@theme inline {')), '--radius', '--header-height', '--tabbar-height'])
+const OWN = new Set([...declared(block('@theme inline {')), '--radius', '--header-height', '--tabbar-height', '--scrollbar'])
 const read = new Set([...css.matchAll(/var\((--[\w-]+)/g)].map((match) => match[1]!).filter((token) => !OWN.has(token)))
 const fallbacks = declared(block(':root {'))
 

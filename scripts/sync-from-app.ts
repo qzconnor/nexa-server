@@ -61,6 +61,8 @@ const EXTRA: Record<string, string> = {
   'src/renderer/src/lib/word-diff.ts': 'lib/word-diff.ts',
   // Paths in the chat's folder relative to it, as the chat window names the files it changed.
   'src/renderer/src/composables/useProjectPath.ts': 'composables/useProjectPath.ts',
+  // A project's chats by the folders they work in, as the sidebar shows them: the chats tab by projects.
+  'src/renderer/src/lib/session-tree.ts': 'lib/session-tree.ts',
   'src/main/server-link/connection.ts': 'client/server-link/connection.ts',
   'src/main/server-link/device-channel.ts': 'client/server-link/device-channel.ts',
   'src/main/server-link/membership.ts': 'client/server-link/membership.ts',

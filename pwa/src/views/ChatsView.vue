@@ -25,7 +25,7 @@ const rows = computed(() => computers.value.map((device) => ({ device, status: c
     <ConnectionBanner />
     <template v-if="paired">
       <template v-if="shown && status">
-        <HostChats v-if="status.level" :instance="shown.id" />
+        <HostChats v-if="status.level" :instance="shown.id" :level="status.level" />
         <div v-else class="flex flex-col items-center gap-2 px-4 py-16 text-center">
           <LoaderCircle v-if="status.asking" class="size-7 animate-spin text-muted-foreground" />
           <component :is="shown.online ? Monitor : MonitorOff" v-else class="size-7 text-muted-foreground" />

@@ -4,7 +4,17 @@ import { IpcEvent, IpcInvoke } from './shared/ipc'
 import { SESSIONS_OLDER, type RemoteBroadcast, type RemoteItems } from './shared/remote'
 import type { RemoteWatch } from './shared/remote-ipc'
 import type { Account } from './shared/accounts'
-import type { AppSettings, ModelOption, Project, ProviderStatus, ProviderUsage, SessionDetail, SessionMeta } from './shared/types'
+import type {
+  AppSettings,
+  ModelOption,
+  Project,
+  ProjectSection,
+  ProviderStatus,
+  ProviderUsage,
+  SessionCreateInput,
+  SessionDetail,
+  SessionMeta,
+} from './shared/types'
 
 /** The part of the Remote Control client the store needs (client/remote/remote-client.ts). */
 export interface HostRemote {
@@ -46,6 +56,11 @@ function entries<T extends { id: string }>(value: unknown): T[] {
   return Array.isArray(value) ? value.filter((e): e is T => typeof e === 'object' && e !== null && typeof (e as { id?: unknown }).id === 'string') : []
 }
 
+function isMeta(value: unknown): value is SessionMeta {
+  const meta = value as SessionMeta | null
+  return typeof meta === 'object' && meta !== null && typeof meta.id === 'string' && typeof meta.projectId === 'string'
+}
+
 function isDetail(value: unknown): value is SessionDetail {
   const detail = value as SessionDetail | null
   return typeof detail === 'object' && detail !== null && Array.isArray(detail.items) && typeof detail.runtime?.status === 'string'
@@ -61,6 +76,8 @@ export function createHostStore(remote: HostRemote) {
   const instance = ref<string | null>(null)
   const sessions = shallowRef<SessionMeta[]>([])
   const projects = shallowRef<Project[]>([])
+  /** The separators the projects show under, as in the app's sidebar. */
+  const sections = shallowRef<ProjectSection[]>([])
   const runtimes = reactive(new Map<string, SessionRuntime>())
   const chats = shallowReactive(new Map<string, HostChat>())
   const list = reactive({ loaded: false, loading: false, error: null as string | null })
@@ -112,6 +129,7 @@ export function createHostStore(remote: HostRemote) {
     instance.value = null
     sessions.value = []
     projects.value = []
+    sections.value = []
     runtimes.clear()
     chats.clear()
     activeId.value = null
@@ -161,7 +179,7 @@ export function createHostStore(remote: HostRemote) {
     }
   }
 
-  /** The chats, what runs, the projects; again after the computer lost track of this device. */
+  /** The chats, what runs, the projects and their separators; again after the computer lost track of this device. */
   async function load(): Promise<void> {
     const at = instance.value
     if (!at) return
@@ -169,14 +187,17 @@ export function createHostStore(remote: HostRemote) {
     list.loading = true
     list.error = null
     try {
-      const [metas, current, projectList] = await Promise.all([
+      const [metas, current, projectList, sectionList] = await Promise.all([
         remote.invoke(at, IpcInvoke.sessionsList, []),
         remote.invoke(at, IpcInvoke.sessionsRuntimes, []),
         remote.invoke(at, IpcInvoke.projectsList, []),
+        // Without them the projects all show under one heading: no reason to show no chats.
+        remote.invoke(at, IpcInvoke.sectionsList, []).catch(() => []),
       ])
       if (gen !== generation) return
       sessions.value = entries<SessionMeta>(metas)
       projects.value = entries<Project>(projectList)
+      sections.value = entries<ProjectSection>(sectionList)
       // What ran and stopped meanwhile isn't in `current`: idle.
       runtimes.clear()
       if (typeof current === 'object' && current !== null) {
@@ -261,6 +282,20 @@ export function createHostStore(remote: HostRemote) {
     }
   }
 
+  /**
+   * A new chat on the computer shown, in a project of it (and a folder in it, `cwd`), with the CLI and
+   * settings the computer starts new chats with. In the list at once: the computer's list follows as
+   * an event, which may come after the page that opens the chat.
+   */
+  async function create(input: SessionCreateInput): Promise<SessionMeta> {
+    const at = instance.value
+    if (!at) throw new Error('Kein Computer gewählt.')
+    const meta = await remote.invoke(at, IpcInvoke.sessionsCreate, [input])
+    if (!isMeta(meta)) throw new Error('Der Computer hat den Chat nicht angelegt.')
+    if (instance.value === at && !sessions.value.some((m) => m.id === meta.id)) sessions.value = [meta, ...sessions.value]
+    return meta
+  }
+
   /** A call of the computer's window API for the chat shown; the computer checks the level itself. */
   async function call(ch: string, args: unknown[]): Promise<unknown> {
     const at = instance.value
@@ -280,6 +315,7 @@ export function createHostStore(remote: HostRemote) {
     for (const { ch, args } of events) {
       if (ch === IpcEvent.sessionsChanged) sessions.value = entries<SessionMeta>(args[0])
       else if (ch === IpcEvent.projectsChanged) projects.value = entries<Project>(args[0])
+      else if (ch === IpcEvent.sectionsChanged) sections.value = entries<ProjectSection>(args[0])
       else if (ch === IpcEvent.sessionEvent) onSessionEvent(args[0] as SessionEvent)
       else if (ch === IpcEvent.usageChanged && Array.isArray(args[0])) limits.usage = args[0] as ProviderUsage[]
       else if (ch === IpcEvent.accountsChanged) limits.accounts = entries<Account>(args[0])
@@ -349,7 +385,29 @@ export function createHostStore(remote: HostRemote) {
     }
   }
 
-  return { instance, sessions, projects, runtimes, chats, list, activeId, limits, runtime, show, reset, load, loadLimits, open, leave, loadOlder, call, onEvents, resync }
+  return {
+    instance,
+    sessions,
+    projects,
+    sections,
+    runtimes,
+    chats,
+    list,
+    activeId,
+    limits,
+    runtime,
+    show,
+    reset,
+    load,
+    loadLimits,
+    open,
+    leave,
+    loadOlder,
+    create,
+    call,
+    onEvents,
+    resync,
+  }
 }
 
 export type HostStore = ReturnType<typeof createHostStore>

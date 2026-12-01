@@ -22,7 +22,7 @@ Chiffretext, den die Geräte erzeugen. Konzept: `../nexa-app/docs/NEXA-SERVER.md
   `docs/PROTOCOL.md`. Was nicht abwärtskompatibel ist, braucht eine neue Version (`/v2/…`).
 - **`src/protocol.ts` und `src/auth.ts` bleiben ohne Node-APIs** (nur WebCrypto, `TextEncoder`,
   `btoa`/`atob`), weil die App und die PWA sie übernehmen.
-- **`pwa/src/shared/`, die Kopien in `pwa/src/client/` und `pwa/src/lib/{tools,code-colors,shells,usage,format,effort,pull-requests,diff,syntax,hljs-vue,file-diff,word-diff}.ts` und `pwa/src/composables/useProjectPath.ts` nie von Hand
+- **`pwa/src/shared/`, die Kopien in `pwa/src/client/` und `pwa/src/lib/{tools,code-colors,shells,usage,format,effort,pull-requests,diff,syntax,hljs-vue,file-diff,word-diff,session-tree}.ts` und `pwa/src/composables/useProjectPath.ts` nie von Hand
   ändern**: Code der App, Byte für Byte (Liste: `EXTRA` in `scripts/sync-from-app.ts`), abgeglichen mit
   `npm run sync:app`. Änderungen gehören in die App (bzw. nach `src/protocol.ts`, `src/auth.ts`).
 - **Markdown nur über `pwa/src/lib/markdown.ts`** (markdown-it mit `html: false`): Nur so ist `v-html` sicher,
@@ -80,6 +80,10 @@ Vor dem Abschluss einer Änderung: `npm run typecheck` und `npm test`.
   `pwa/src/client/`: Verbindung zu Server und Computern, teils Kopien aus der App, teils eigen (IndexedDB,
   Koppeln als `controller`). `pwa/src/host-store.ts`: der gezeigte Computer (Chats, Laufzustände, offene
   Chats, Ereignisse), wie `stores/sessions.ts` der App; `pwa/src/components/chat/`: die Zeitleiste eines Chats.
+  `pwa/src/components/chats/`: die Chat-Liste eines Computers, „Neueste“ oder nach Projekten wie die
+  Seitenleiste der App (`lib/session-tree.ts`), und neue Chats (`new-chat.ts`); Ansicht und Aufklappen merkt
+  `pwa/src/chats-view.ts` je Gerät. `pwa/src/scrollbar.ts`: Header, Dock und Eingabe lassen den Platz des
+  Scrollbalkens frei (`.px-dock`), damit sie mit der Seite fluchten.
   `pwa/src/inbox-store.ts`: die Inbox über alle Computer (`sessions:inbox`, neu geholt nach Ereignissen).
   `pwa/src/watches.ts`: Host-Store und Inbox beobachten Computer gemeinsam über einen `setWatch`.
   Antworten auf Rückfragen gibt die Seite über `RESPONDER` (`components/chat/respond.ts`) an die Karten.

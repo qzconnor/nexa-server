@@ -17,6 +17,7 @@ import { chatBlocks, type ChatBlock } from '../lib/tools'
 import { linkState } from '../link'
 import { usePageTitle } from '../page-title'
 import { closeChatNotifications } from '../push/tidy'
+import { useScrollbarWidth } from '../scrollbar'
 import { isUnread, type AgentItem } from '../shared/chat'
 import { IpcInvoke } from '../shared/ipc'
 import { PROVIDERS } from '../shared/providers'
@@ -161,6 +162,8 @@ const scroller = useTemplateRef<HTMLElement>('scroller')
 const content = useTemplateRef<HTMLElement>('content')
 const dock = useTemplateRef<HTMLElement>('dock')
 const dockHeight = ref(0)
+// Header and composer leave the room of the timeline's scrollbar, so they line up with it.
+useScrollbarWidth(scroller, useTemplateRef<HTMLElement>('probe'))
 /** Following the end: new text keeps it in view until the user scrolls up. */
 let stick = true
 const atEnd = ref(true)
@@ -305,6 +308,7 @@ async function stop(): Promise<void> {
       :style="{ paddingBottom: `${dockHeight + 12}px` }"
       @scroll.passive="onScroll"
     >
+      <div ref="probe" aria-hidden="true" />
       <!-- px-safe on the scroller: on the same element it would replace px-3. -->
       <div ref="content" class="mx-auto max-w-xl px-3 py-4">
         <!-- Until logged in the list of devices is empty: not a sign the computer is gone. -->
@@ -366,66 +370,68 @@ async function stop(): Promise<void> {
     </button>
 
     <!-- The composer floats like the dock of the other pages, as wide as it; its gap below counts as its height. -->
-    <div ref="dock" class="pb-dock px-safe pointer-events-none absolute inset-x-0 bottom-0 z-10">
-      <div class="pointer-events-auto mx-4 space-y-2 sm:mx-auto sm:max-w-[34rem]">
-        <!--
-          Agents and shells at work rest on the composer, as in the app. The „+“ menu opens over them and
-          they step aside meanwhile, glass over glass would blur into one; their room stays, the chat
-          doesn't jump. Each pane fades itself: faded on a wrapper, they would lose their blur until
-          the end and their text would float without its glass.
-        -->
-        <div
-          v-if="dockAgents.length || dockShellList.length"
-          class="space-y-2"
-          :class="menuOpen && 'pointer-events-none'"
-          :inert="menuOpen"
-        >
-          <AgentDock
-            v-if="dockAgents.length"
-            v-model:shown="agentId"
-            :agents="dockAgents"
-            :now="now"
-            class="transition-opacity duration-200"
-            :class="menuOpen && 'opacity-0'"
-          />
-          <ShellDock
-            v-if="dockShellList.length"
-            :shells="dockShellList"
+    <div ref="dock" class="pb-dock px-dock pointer-events-none absolute inset-x-0 bottom-0 z-10">
+      <div class="mx-auto max-w-xl px-4">
+        <div class="pointer-events-auto space-y-2">
+          <!--
+            Agents and shells at work rest on the composer, as in the app. The „+“ menu opens over them and
+            they step aside meanwhile, glass over glass would blur into one; their room stays, the chat
+            doesn't jump. Each pane fades itself: faded on a wrapper, they would lose their blur until
+            the end and their text would float without its glass.
+          -->
+          <div
+            v-if="dockAgents.length || dockShellList.length"
+            class="space-y-2"
+            :class="menuOpen && 'pointer-events-none'"
+            :inert="menuOpen"
+          >
+            <AgentDock
+              v-if="dockAgents.length"
+              v-model:shown="agentId"
+              :agents="dockAgents"
+              :now="now"
+              class="transition-opacity duration-200"
+              :class="menuOpen && 'opacity-0'"
+            />
+            <ShellDock
+              v-if="dockShellList.length"
+              :shells="dockShellList"
+              :session-id="props.chat"
+              :now="now"
+              :full="canFull"
+              class="transition-opacity duration-200"
+              :class="menuOpen && 'opacity-0'"
+            />
+          </div>
+          <Composer
+            v-if="canPrompt && chat?.loaded && meta"
+            v-model:menu="menuOpen"
+            :draft-key="`${props.host}:${props.chat}`"
+            :placeholder="placeholder"
+            :running="running"
             :session-id="props.chat"
-            :now="now"
+            :provider="meta.provider"
+            :account="chatAccount(meta)"
+            :model="meta.model"
+            :effort="meta.effort"
+            :mode="meta.permissionMode"
+            :ultracode="meta.ultracode"
+            :context="runtime.context"
+            :compacting="!!runtime.compactingSince"
+            :cwd="cwd"
             :full="canFull"
-            class="transition-opacity duration-200"
-            :class="menuOpen && 'opacity-0'"
+            :send="send"
+            :stop="stop"
+            :attach="attach"
+            :update="update"
           />
+          <p
+            v-else-if="status?.level === 'read'"
+            class="glass bar-round pane-edge border border-foreground/10 px-4 py-3 text-center text-xs text-muted-foreground"
+          >
+            Nur mitlesen. Prompts zu senden erlaubt der Computer unter Einstellungen › Geräte.
+          </p>
         </div>
-        <Composer
-          v-if="canPrompt && chat?.loaded && meta"
-          v-model:menu="menuOpen"
-          :draft-key="`${props.host}:${props.chat}`"
-          :placeholder="placeholder"
-          :running="running"
-          :session-id="props.chat"
-          :provider="meta.provider"
-          :account="chatAccount(meta)"
-          :model="meta.model"
-          :effort="meta.effort"
-          :mode="meta.permissionMode"
-          :ultracode="meta.ultracode"
-          :context="runtime.context"
-          :compacting="!!runtime.compactingSince"
-          :cwd="cwd"
-          :full="canFull"
-          :send="send"
-          :stop="stop"
-          :attach="attach"
-          :update="update"
-        />
-        <p
-          v-else-if="status?.level === 'read'"
-          class="glass bar-round pane-edge border border-foreground/10 px-4 py-3 text-center text-xs text-muted-foreground"
-        >
-          Nur mitlesen. Prompts zu senden erlaubt der Computer unter Einstellungen › Geräte.
-        </p>
       </div>
     </div>
   </div>

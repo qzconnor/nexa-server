@@ -99,6 +99,8 @@
   /* Heights of the bars over the page, without the safe areas of the phone. */
   --header-height: 3rem;
   --tabbar-height: 4rem;
+  /* The page's scrollbar, which header and dock leave free (App.vue sets it, scrollbar.ts measures it). */
+  --scrollbar: 0px;
   color-scheme: dark;
 }
 
@@ -225,6 +227,14 @@
   .px-safe {
     padding-left: max(env(safe-area-inset-left), 0px);
     padding-right: max(env(safe-area-inset-right), 0px);
+  }
+  /*
+   * What floats over the page across its whole width (header, dock, composer): px-safe and the room of
+   * the page's scrollbar on the right (--scrollbar, scrollbar.ts), so its column lines up with the page's.
+   */
+  .px-dock {
+    padding-left: max(env(safe-area-inset-left), 0px);
+    padding-right: calc(max(env(safe-area-inset-right), 0px) + var(--scrollbar));
   }
 }
 

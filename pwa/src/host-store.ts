@@ -213,10 +213,20 @@ export function createHostStore(remote: HostRemote) {
     }
   }
 
-  function fill(chat: HostChat, detail: SessionDetail): void {
-    chat.items = detail.items
-    chat.index = new Map(detail.items.map((item, i) => [item.id, i]))
-    chat.older = detail.older ?? 0
+  /**
+   * The chat's items as the computer sent them. Read anew (`keep`), the older ones already here stay in
+   * front of its page where they fit: the user may be reading them, and without them the timeline would
+   * jump to the newest. Its page begins at a prompt, so the turns before are done.
+   */
+  function fill(chat: HostChat, detail: SessionDetail, keep = false): void {
+    const older = detail.older ?? 0
+    const at = keep && detail.items[0] ? (chat.index.get(detail.items[0].id) ?? 0) : 0
+    // More here before its first item than the computer says there are: its history changed meanwhile.
+    const kept = at <= older ? chat.items.slice(0, at) : []
+    const items = kept.length ? [...kept, ...detail.items] : detail.items
+    chat.items = items
+    chat.index = new Map(items.map((item, i) => [item.id, i]))
+    chat.older = older - kept.length
   }
 
   /** Opens a chat of the computer shown: watched first, so none of its events after the answer is missed. */
@@ -378,7 +388,7 @@ export function createHostStore(remote: HostRemote) {
     try {
       const detail = await remote.invoke(from, IpcInvoke.sessionsOpen, [id])
       if (chats.get(id) !== chat || !isDetail(detail)) return
-      fill(chat, detail)
+      fill(chat, detail, true)
       runtimes.set(id, detail.runtime)
     } catch (error) {
       if (chats.get(id) === chat) chat.error = errorText(error)

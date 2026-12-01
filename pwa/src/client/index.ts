@@ -17,4 +17,6 @@ export const remote = new RemoteClient({
 link.on('deviceMessage', (from, kind, _id, data) => remote.onDeviceMessage(from, kind, data))
 link.on('deviceSendFailed', (id, code) => remote.onSendFailed(id, code))
 link.on('connected', () => remote.onConnected())
+// Answers would come on the connection that went: what waits for one fails now, not after its timeout.
+link.on('disconnected', () => remote.onDisconnected())
 link.on('deviceStatus', (id, online) => remote.onDeviceStatus(id, online))

@@ -95,11 +95,31 @@ export function takePairingCodeFromUrl(): string | null {
   return hash
 }
 
+/** Coming back to the front often fires several of the events below at once; one check is enough. */
+const WAKE_GAP_MS = 1_000
+let wokeAt = -Infinity
+
+/**
+ * The page is in front again (unlocked, switched back to, out of the back-forward cache, unfrozen): a
+ * dropped connection needn't wait for its next attempt, one that seems to have lasted is checked, and
+ * the watches, which the computers end after a while without renewal, are renewed now.
+ */
+function wake(): void {
+  if (document.visibilityState !== 'visible') return
+  const now = performance.now()
+  if (now - wokeAt < WAKE_GAP_MS) return
+  wokeAt = now
+  link.retryNow()
+  remote.resume()
+}
+
 export function startLink(): void {
   void link.init()
-  // A phone drops the connection in the background; back in front it needn't wait for the next attempt.
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') link.retryNow()
+  document.addEventListener('visibilitychange', wake)
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) wake()
   })
+  // Page Lifecycle (Chromium): a frozen page runs again.
+  document.addEventListener('resume', wake)
   window.addEventListener('online', () => link.retryNow())
 }

@@ -104,6 +104,8 @@ type Events = {
   deviceStatus: [id: string, online: boolean]
   /** Logged in (again): what was asked of others before may need asking anew. */
   connected: []
+  /** The connection went (lost, dead, or the pairing dropped): no answer comes on it any more. */
+  disconnected: []
 }
 
 export class LinkService extends TypedEmitter<Events> {
@@ -334,8 +336,14 @@ export class LinkService extends TypedEmitter<Events> {
       clock: null,
       limits: DEFAULT_SERVER_LIMITS,
     }
+    let wasOnline = false
     active.offs.push(
-      connection.on('status', () => this.changed()),
+      connection.on('status', (status) => {
+        const lost = wasOnline && status !== 'online'
+        wasOnline = status === 'online'
+        this.changed()
+        if (lost) this.emit('disconnected')
+      }),
       connection.on('ready', (ready) => {
         active.devices = new Map(ready.instances.map((d) => [d.id, d]))
         active.limits = ready.limits
@@ -404,7 +412,10 @@ export class LinkService extends TypedEmitter<Events> {
     this.error = error
     for (const off of active.offs) off()
     active.membership.dispose()
+    // The status listener is gone with `offs`: what waits for an answer hears it here.
+    const wasOnline = active.connection.status === 'online'
     active.connection.stop('user')
+    if (wasOnline) this.emit('disconnected')
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = null
     this.forgetting = this.saving

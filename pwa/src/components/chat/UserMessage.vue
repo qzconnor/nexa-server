@@ -1,15 +1,23 @@
 <script setup lang="ts">
 import { ChevronDown, Image, MessageSquareShare } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { useChatRefs, useOpenChat } from '../../composables/useChatRefs'
+import { host } from '../../host'
 import type { UserItem } from '../../shared/chat'
 import MarkdownText from './MarkdownText.vue'
 
 /**
  * A prompt: the user's, or one another chat's agent sent (`from`). In Markdown with each line break as
  * typed, like the app's. Queued: sent, not taken up yet. A long one shows its beginning, fading out
- * above „Mehr anzeigen“: on a phone it would push all that came after it off the screen.
+ * above „Mehr anzeigen“: on a phone it would push all that came after it off the screen. Other chats of
+ * the computer it names with `#` are marked and open with a tap, as in the app.
  */
-defineProps<{ item: UserItem; queued?: boolean }>()
+const props = defineProps<{ item: UserItem; queued?: boolean }>()
+
+const chatRefs = useChatRefs(host, () => host.activeId.value ?? undefined)
+/** Only a prompt that may name a chat looks them up: the others don't render again when they change. */
+const chats = computed(() => (chatRefs.enabled.value && /#|nexa-chat:/i.test(props.item.text) ? chatRefs.links : undefined))
+const openChat = useOpenChat(host)
 
 /**
  * Folded from this height (rem) on, to `max-h-64` (16rem): only when that hides a few lines at least,
@@ -49,7 +57,7 @@ onBeforeUnmount(() => observer?.disconnect())
       <!-- Clipped only while folded; the text inside keeps its full height, which is what is measured. -->
       <div v-if="item.text" :class="folded && 'fade-end max-h-64 overflow-hidden'">
         <div ref="body">
-          <MarkdownText :text="item.text" breaks class="text-[0.95rem]" />
+          <MarkdownText :text="item.text" breaks :chats="chats" class="text-[0.95rem]" @chat="openChat" />
         </div>
       </div>
       <button

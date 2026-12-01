@@ -1,5 +1,6 @@
 import { link, remote } from './client'
 import { createHostStore } from './host-store'
+import { createProjectFiles } from './project-files'
 import { createWatches } from './watches'
 
 /** What all parts of the page watch, joined for the client. */
@@ -10,6 +11,9 @@ export const host = createHostStore({
   invoke: (instance, ch, args) => remote.invoke(instance, ch, args),
   setWatch: (list) => watches.set('host', list),
 })
+
+/** The files of a chat's folder on a computer, for `@` in the composer. */
+export const projectFiles = createProjectFiles((instance, ch, args) => remote.invoke(instance, ch, args))
 
 remote.on('events', (from, events) => host.onEvents(from, events))
 remote.on('resync', (from) => void host.resync(from))

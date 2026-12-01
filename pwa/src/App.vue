@@ -113,7 +113,11 @@ function back(): void {
       <main v-if="route.meta.fullscreen" class="h-full">
         <RouterView />
       </main>
-      <main v-else ref="page" class="pt-header pb-tabbar px-safe h-full overflow-y-auto overscroll-contain">
+      <!--
+        The scrollbar's room stays reserved (scrollbar-gutter-stable) even on a page too short to scroll: the
+        column would otherwise narrow by a scrollbar from Inbox to Chats, and header and dock with it.
+      -->
+      <main v-else ref="page" class="pt-header pb-tabbar px-safe h-full overflow-y-auto overscroll-contain scrollbar-gutter-stable">
         <div ref="probe" aria-hidden="true" />
         <RouterView />
       </main>

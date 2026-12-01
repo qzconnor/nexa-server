@@ -304,7 +304,7 @@ async function stop(): Promise<void> {
   <div class="relative h-full">
     <div
       ref="scroller"
-      class="pt-header px-safe absolute inset-0 overflow-y-auto overscroll-contain"
+      class="pt-header px-safe absolute inset-0 overflow-y-auto overscroll-contain scrollbar-gutter-stable"
       :style="{ paddingBottom: `${dockHeight + 12}px` }"
       @scroll.passive="onScroll"
     >

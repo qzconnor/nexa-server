@@ -150,6 +150,11 @@ export interface ToolSettings {
    * list, search and read them, send them messages, start new ones; also from Claude Code to Codex and back.
    */
   chatTools: boolean
+  /**
+   * Tools of Nexa's MCP server the user switched off one by one (`browser_evaluate`), whatever their
+   * category's switch says (shared/nexa-tools.ts). A list of what is off, so tools a newer Nexa brings are on.
+   */
+  disabled: string[]
 }
 
 export interface GeneralSettings {
@@ -557,6 +562,8 @@ export interface SessionMeta {
   updatedAt: number
   pinned?: boolean
   archived?: boolean
+  /** The user's tags (shared/session-tags.ts); missing: none. */
+  tags?: string[]
   /** First words of the last prompt or answer, for the sidebar. */
   preview?: string
   /**
@@ -655,6 +662,8 @@ export interface SessionUpdateInput {
   permissionMode?: PermissionMode
   pinned?: boolean
   archived?: boolean
+  /** The chat's tags (all of them; empty: none). */
+  tags?: string[]
   /** The folders added to the chat (all of them; empty: none). */
   dirs?: string[]
 }
@@ -699,6 +708,13 @@ export interface SessionStorage {
 }
 
 /** A chat whose conversation holds every word searched for (the quick open's search). */
+/** A chat whose agent wrote a file (the file tree's „Von Chats geändert“). */
+export interface FileEditHit {
+  sessionId: string
+  /** When it wrote it last (ms). */
+  at: number
+}
+
 export interface SessionSearchHit {
   sessionId: string
   /** Who wrote the message the snippet is from. */

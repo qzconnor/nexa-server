@@ -24,7 +24,7 @@ import { ArrowUp, ChevronUp, GitPullRequest, GitPullRequestDraft, LoaderCircle, 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useChatRefs, useOpenChat } from '../../composables/useChatRefs'
 import { host, projectFiles } from '../../host'
-import { applySuggestion, filterChats, findPaths, triggerAt, type Suggestion, type SuggestTrigger } from '../../lib/composer-suggest'
+import { applySuggestion, filterChats, findPaths, triggerAt, typedOut, type Suggestion, type SuggestTrigger } from '../../lib/composer-suggest'
 import { effortLabel, effortTone } from '../../lib/effort'
 import { pullRequestState, pullRequestToneClass } from '../../lib/pull-requests'
 import { usePullRequests } from '../../pull-requests'
@@ -389,6 +389,12 @@ function suggestKey(event: KeyboardEvent): boolean {
     if (count) active.value = (active.value + (event.key === 'ArrowDown' ? 1 : count - 1)) % count
   } else if ((event.key === 'Enter' || event.key === 'Tab') && plain) {
     if (!count) return false
+    // The cursor in a `#Chat` or `@file` written out already (a tap put it there): Enter does what it
+    // does without the list, instead of putting the same in once more. Tab only completes.
+    if (event.key === 'Enter' && trigger.value && typedOut(field.value?.value ?? text.value, trigger.value, suggestions.value[active.value])) {
+      closeSuggest()
+      return false
+    }
     pickSuggestion(active.value)
   } else if (event.key === 'Escape') {
     event.stopPropagation()

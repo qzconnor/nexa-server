@@ -21,12 +21,15 @@ function newPicture(blob: Blob): Picture {
 
 <script setup lang="ts">
 import { ArrowUp, ChevronUp, GitPullRequest, GitPullRequestDraft, LoaderCircle, Plus, Square, X } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { host } from '../../host'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { useChatRefs, useOpenChat } from '../../composables/useChatRefs'
+import { host, projectFiles } from '../../host'
+import { applySuggestion, filterChats, findPaths, triggerAt, type Suggestion, type SuggestTrigger } from '../../lib/composer-suggest'
 import { effortLabel, effortTone } from '../../lib/effort'
 import { pullRequestState, pullRequestToneClass } from '../../lib/pull-requests'
 import { usePullRequests } from '../../pull-requests'
 import type { ContextUsage, PermissionMode, ProviderId } from '../../shared/chat'
+import { findChatRefs } from '../../shared/chat-refs'
 import { IpcInvoke } from '../../shared/ipc'
 import { PERMISSION_MODES, PROVIDERS } from '../../shared/providers'
 import type { ModelDefaults, SessionUpdateInput } from '../../shared/types'
@@ -36,6 +39,7 @@ import UsageRing from '../UsageRing.vue'
 import AddMenu from './AddMenu.vue'
 import FloatingPane from '../FloatingPane.vue'
 import ComposerSettings from './ComposerSettings.vue'
+import ComposerSuggest from './ComposerSuggest.vue'
 import ContextCard from './ContextCard.vue'
 import { base64Of, preparePicture } from './picture'
 import PullRequestsCard from './PullRequestsCard.vue'
@@ -47,7 +51,9 @@ import PullRequestsCard from './PullRequestsCard.vue'
  * list, PullRequestsCard.vue), the context ring (a tap: what fills it), and the send
  * button, which stops the turn while the agent works and nothing is written. The menus come up over the
  * composer, one at a time (FloatingPane.vue). Enter sends where there is a keyboard (Shift+Enter: a new
- * line); on a phone Enter is a new line and the button sends, as in its messengers.
+ * line); on a phone Enter is a new line and the button sends, as in its messengers. As in the app, `@`
+ * completes a file of the chat's folder and `#` another chat of the computer (while its agents have the
+ * chat tools), marked in the field; the text goes as written, the computer resolves the names.
  */
 const props = defineProps<{
   draftKey: string
@@ -123,6 +129,21 @@ function fit(): void {
   if (!el) return
   el.style.height = 'auto'
   el.style.height = `${Math.min(el.scrollHeight, window.innerHeight / 3)}px`
+  // Its scroll bar may have come or gone.
+  syncMirror()
+}
+
+/**
+ * The field's text as typed, also while a word is still being composed (a phone's keyboard composes
+ * whole words): v-model would hold it back until the word is done, and the completion needs it at once.
+ * The field is only written when the text changes otherwise (a draft, a completion), which doesn't
+ * break off a word being composed.
+ */
+function onInput(event: Event): void {
+  text.value = (event.target as HTMLTextAreaElement).value
+  // The marks move with the text; the pointer finds them again when it moves.
+  if (hoverChat.value) leaveMarks()
+  updateSuggest()
 }
 
 function forget(list: Picture[]): void {
@@ -162,11 +183,230 @@ async function interrupt(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (suggestKey(event)) return
   if (event.key !== 'Enter' || event.isComposing) return
   if (event.shiftKey || (coarse.matches && !event.ctrlKey && !event.metaKey)) return
   event.preventDefault()
   void submit()
 }
+
+// --- Other chats named with `#`, marked behind the field's text ------------------------------------------
+
+const chatRefs = useChatRefs(host, () => props.sessionId)
+const mirror = useTemplateRef<HTMLElement>('mirror')
+
+/** The text split where it names another chat (`id`); null while it names none, so there is nothing to draw. */
+const marked = computed(() => {
+  const value = text.value
+  if (!chatRefs.enabled.value || !value.includes('#')) return null
+  const spans = findChatRefs(value, chatRefs.resolve)
+  if (!spans.length) return null
+  const parts: { text: string; id?: string }[] = []
+  let at = 0
+  for (const span of spans) {
+    if (span.start > at) parts.push({ text: value.slice(at, span.start) })
+    parts.push({ text: value.slice(span.start, span.end), id: span.target })
+    at = span.end
+  }
+  // A line break at the end is a line of its own in the field, but not in a block without text after it.
+  parts.push({ text: `${value.slice(at)}​` })
+  return parts
+})
+
+/**
+ * A click in the field places the cursor; with Strg (⌘) held, one on a mark opens its chat, as a link in
+ * an editor (the app does the same). The marks lie under the field: they are found by where they are.
+ * Only with a mouse: a finger has no Strg, and the prompt once sent opens the chat with a tap.
+ */
+const MOD_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Strg'
+const openChat = useOpenChat(host)
+const hoverChat = ref<string | null>(null)
+const modHeld = ref(false)
+const hotChat = computed(() => (modHeld.value ? hoverChat.value : null))
+/** The hint over a mark, as the field's own tooltip: the page has no other for what lies beneath. */
+const markHint = computed(() => {
+  const title = hoverChat.value ? chatRefs.title(hoverChat.value) : null
+  return title ? `${MOD_KEY}+Klick öffnet „${title}“` : undefined
+})
+
+function markAt(x: number, y: number): HTMLElement | null {
+  for (const mark of mirror.value?.querySelectorAll<HTMLElement>('mark[data-chat]') ?? []) {
+    for (const rect of mark.getClientRects()) if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return mark
+  }
+  return null
+}
+
+function onPointer(event: PointerEvent): void {
+  if (event.pointerType !== 'mouse') return
+  modHeld.value = event.ctrlKey || event.metaKey
+  hoverChat.value = marked.value ? (markAt(event.clientX, event.clientY)?.dataset.chat ?? null) : null
+}
+
+function leaveMarks(): void {
+  hoverChat.value = null
+}
+
+/** On mousedown, not pointerdown: preventing that one is what keeps the cursor where it was. A finger holds no Strg. */
+function onMouseDown(event: MouseEvent): void {
+  if (event.button !== 0 || !(event.ctrlKey || event.metaKey) || !marked.value) return
+  const chat = markAt(event.clientX, event.clientY)?.dataset.chat
+  if (!chat) return
+  // Neither the cursor nor a selection: the click is the link's.
+  event.preventDefault()
+  leaveMarks()
+  openChat(chat)
+}
+
+/** Strg pressed or let go over a mark, without the pointer moving. */
+function onModKey(event: KeyboardEvent): void {
+  modHeld.value = event.ctrlKey || event.metaKey
+}
+const releaseMod = () => (modHeld.value = false)
+onMounted(() => {
+  window.addEventListener('keydown', onModKey)
+  window.addEventListener('keyup', onModKey)
+  window.addEventListener('blur', releaseMod)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onModKey)
+  window.removeEventListener('keyup', onModKey)
+  window.removeEventListener('blur', releaseMod)
+})
+
+/**
+ * The marks stay under their words: scrolled as the field, and as wide as its text. Where the field shows
+ * a scroll bar the mirror gets one of its own (hidden behind the field's), not a padding as wide: the
+ * width measured comes in whole pixels, and with the page zoomed a pixel off moves a word to the next line.
+ */
+function syncMirror(): void {
+  const el = field.value
+  const back = mirror.value
+  if (!el || !back) return
+  back.style.overflowY = el.offsetWidth > el.clientWidth ? 'scroll' : 'hidden'
+  back.scrollTop = el.scrollTop
+}
+watch(marked, () => void nextTick(syncMirror))
+// A narrower or wider field (the window, the phone turned) may gain or lose its scroll bar.
+let fieldSize: ResizeObserver | null = null
+onMounted(() => {
+  if (!field.value) return
+  fieldSize = new ResizeObserver(() => syncMirror())
+  fieldSize.observe(field.value)
+})
+onBeforeUnmount(() => fieldSize?.disconnect())
+
+// --- Completing files (`@`) and chats (`#`) at the cursor ------------------------------------------------
+
+const trigger = ref<SuggestTrigger | null>(null)
+const active = ref(0)
+const fileList = shallowRef<readonly string[]>([])
+/** The folder `fileList` is of: another chat's files don't show while this one's come. */
+let fileRoot: string | null = null
+const suggestLoading = ref(false)
+/** The trigger closed with Esc: it stays closed until another one is typed. */
+let dismissed: { kind: SuggestTrigger['kind']; from: number } | null = null
+let loadToken = 0
+
+const suggestions = computed<Suggestion[]>(() => {
+  const t = trigger.value
+  if (t?.kind === 'file') return findPaths(fileList.value, t.query).map((entry) => ({ type: 'file', ...entry }))
+  if (t?.kind === 'chat') return filterChats(chatRefs.choices.value, t.query).map((chat) => ({ type: 'chat', chat }))
+  return []
+})
+/** Open while something fits (or is still coming): with nothing to offer, Enter does what it always does. */
+const suggesting = computed(() => !!trigger.value && (suggestions.value.length > 0 || suggestLoading.value))
+const suggestKind = computed(() => (trigger.value?.kind === 'chat' ? 'chat' : 'file'))
+
+function closeSuggest(): void {
+  trigger.value = null
+  suggestLoading.value = false
+}
+
+function updateSuggest(): void {
+  const el = field.value
+  if (!el || props.disabled || el.selectionStart !== el.selectionEnd || document.activeElement !== el) return closeSuggest()
+  const found = triggerAt(el.value, el.selectionStart, props.provider, { chats: chatRefs.enabled.value })
+  // Commands and skills have their own place on the phone, the „+“ menu.
+  const next = found?.kind === 'file' || found?.kind === 'chat' ? found : null
+  if (next && dismissed?.kind === next.kind && dismissed.from === next.from) return closeSuggest()
+  dismissed = null
+  if (!next) return closeSuggest()
+  const before = trigger.value
+  trigger.value = next
+  if (!before || before.kind !== next.kind || before.from !== next.from) {
+    active.value = 0
+    void loadSuggestions(next.kind)
+  } else if (before.query !== next.query) {
+    active.value = 0
+  }
+}
+
+async function loadSuggestions(kind: SuggestTrigger['kind']): Promise<void> {
+  const token = ++loadToken
+  const root = props.cwd
+  const at = host.instance.value
+  // The chats are in the host store already.
+  if (kind !== 'file' || !root || !at) {
+    suggestLoading.value = false
+    if (kind === 'file') fileList.value = []
+    return
+  }
+  if (fileRoot !== `${at}\0${root}`) fileList.value = []
+  suggestLoading.value = true
+  try {
+    const list = await projectFiles(at, root)
+    if (token === loadToken) {
+      fileList.value = list
+      fileRoot = `${at}\0${root}`
+    }
+  } finally {
+    if (token === loadToken) suggestLoading.value = false
+  }
+}
+
+function pickSuggestion(index: number): void {
+  const t = trigger.value
+  const item = suggestions.value[index]
+  const el = field.value
+  if (!t || !item || !el) return
+  const next = applySuggestion(el.value, t, item)
+  text.value = next.text
+  closeSuggest()
+  void nextTick(() => {
+    el.focus()
+    el.setSelectionRange(next.cursor, next.cursor)
+    // A folder goes on with its entries.
+    updateSuggest()
+  })
+}
+
+/** The keys of the open list; true when the key was its. */
+function suggestKey(event: KeyboardEvent): boolean {
+  if (!suggesting.value || event.isComposing) return false
+  const count = suggestions.value.length
+  const plain = !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey
+  if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && plain) {
+    if (count) active.value = (active.value + (event.key === 'ArrowDown' ? 1 : count - 1)) % count
+  } else if ((event.key === 'Enter' || event.key === 'Tab') && plain) {
+    if (!count) return false
+    pickSuggestion(active.value)
+  } else if (event.key === 'Escape') {
+    event.stopPropagation()
+    if (trigger.value) dismissed = { kind: trigger.value.kind, from: trigger.value.from }
+    closeSuggest()
+  } else {
+    return false
+  }
+  event.preventDefault()
+  return true
+}
+
+// Another chat's draft: what was being completed belongs to the one before.
+watch(() => props.draftKey, closeSuggest)
+watch(
+  () => props.disabled,
+  (disabled) => disabled && closeSuggest(),
+)
 
 // --- Pictures ------------------------------------------------------------------------------------------
 
@@ -219,9 +459,15 @@ function onPaste(event: ClipboardEvent): void {
 
 type Pane = 'add' | 'settings' | 'pulls' | 'context'
 const pane = ref<Pane | null>(null)
-watch(pane, (value) => (menuOpen.value = value !== null))
+// The list of files or chats is a pane over the composer as well: what rests on it steps aside meanwhile.
+watch(
+  () => pane.value !== null || suggesting.value,
+  (open) => (menuOpen.value = open),
+)
 watch(menuOpen, (value) => {
-  if (!value) pane.value = null
+  if (value) return
+  pane.value = null
+  closeSuggest()
 })
 /** A v-model for one of the panes: opening one closes the others. */
 function paneModel(which: Pane) {
@@ -311,6 +557,16 @@ function insertCommand(insert: string): void {
 <template>
   <!-- relative: the „+“ menu opens above it, as wide as it. -->
   <form class="relative" @submit.prevent="submit">
+    <ComposerSuggest
+      v-if="suggesting && trigger"
+      class="absolute inset-x-0 bottom-full z-30 mb-2"
+      :kind="suggestKind"
+      :items="suggestions"
+      :active="active"
+      :loading="suggestLoading"
+      @hover="active = $event"
+      @pick="pickSuggestion"
+    />
     <!-- The shadow on a wrapper: the pane's clip (bar-round) would cut it off. -->
     <div class="floating">
       <div class="glass bar-round pane-edge border border-foreground/10 transition-colors focus-within:border-ring/60">
@@ -329,18 +585,43 @@ function insertCommand(insert: string): void {
             </button>
           </div>
         </div>
-        <textarea
-          ref="field"
-          v-model="text"
-          rows="1"
-          class="block max-h-[33vh] min-h-12 w-full resize-none bg-transparent px-4 pt-3.5 pb-1.5 text-base leading-relaxed outline-none placeholder:text-muted-foreground/70"
-          :placeholder="placeholder"
-          :disabled="disabled"
-          aria-label="Prompt"
-          @keydown="onKeydown"
-          @paste="onPaste"
-          @focus="warm = true"
-        />
+        <div class="relative">
+          <!--
+            The same text, transparent, behind the field: only the marks of the chats named with `#` show. Both
+            space their words a little wider, so that a mark's tint has room around its name.
+          -->
+          <div
+            v-if="marked"
+            ref="mirror"
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-0 overflow-hidden px-4 pt-3.5 pb-1.5 text-base leading-relaxed [word-spacing:0.15em] [overflow-wrap:break-word] whitespace-pre-wrap text-transparent select-none"
+          >
+            <template v-for="(part, i) in marked" :key="i"><mark v-if="part.id" class="chat-ref-mark" :data-chat="part.id" :data-hot="part.id === hotChat || undefined">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template>
+          </div>
+          <textarea
+            ref="field"
+            :value="text"
+            rows="1"
+            class="relative block max-h-[33vh] min-h-12 w-full resize-none bg-transparent px-4 pt-3.5 pb-1.5 text-base leading-relaxed [word-spacing:0.15em] outline-none placeholder:text-muted-foreground/70"
+            :class="hotChat && 'cursor-pointer'"
+            :title="markHint"
+            :placeholder="placeholder"
+            :disabled="disabled"
+            aria-label="Prompt"
+            aria-autocomplete="list"
+            @input="onInput"
+            @keydown="onKeydown"
+            @keyup="updateSuggest"
+            @click="updateSuggest"
+            @paste="onPaste"
+            @focus="warm = true"
+            @blur="closeSuggest"
+            @scroll="syncMirror"
+            @pointermove="onPointer"
+            @pointerleave="leaveMarks"
+            @mousedown="onMouseDown"
+          />
+        </div>
         <!-- A container: what fits beside the buttons depends on the composer's width, not the window's. -->
         <div class="@container flex min-w-0 items-center gap-1 px-2 pb-2">
           <button

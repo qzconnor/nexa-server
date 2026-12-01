@@ -2,8 +2,8 @@
 import type { ChatBlock } from '../../lib/tools'
 import type { ChatItem } from '../../shared/chat'
 import AgentCard from './AgentCard.vue'
+import AssistantMessage from './AssistantMessage.vue'
 import InteractionCard from './InteractionCard.vue'
-import MarkdownText from './MarkdownText.vue'
 import NoticeRow from './NoticeRow.vue'
 import RenderSpecView from './RenderSpecView.vue'
 import ThinkingBlock from './ThinkingBlock.vue'
@@ -30,13 +30,7 @@ function keyOf(block: ChatBlock): string {
       <template v-else>
         <!-- The context Nexa hands a CLI when a chat moves to it: not the user's words. -->
         <UserMessage v-if="block.item.kind === 'user' && !block.item.handoff" :item="block.item" />
-        <MarkdownText
-          v-else-if="block.item.kind === 'assistant'"
-          class="px-1"
-          :class="{ 'text-muted-foreground': block.item.phase === 'commentary' }"
-          :text="block.item.text"
-          :streaming="block.item.streaming"
-        />
+        <AssistantMessage v-else-if="block.item.kind === 'assistant'" :item="block.item" />
         <template v-else-if="block.item.kind === 'tool'">
           <div v-if="block.item.render" class="rounded-xl border border-border bg-card px-3 py-2.5 text-sm">
             <RenderSpecView :spec="block.item.render" />

@@ -63,6 +63,10 @@ const EXTRA: Record<string, string> = {
   'src/renderer/src/composables/useProjectPath.ts': 'composables/useProjectPath.ts',
   // A project's chats by the folders they work in, as the sidebar shows them: the chats tab by projects.
   'src/renderer/src/lib/session-tree.ts': 'lib/session-tree.ts',
+  // What the composer completes at the cursor: files after `@`, other chats after `#` (shared/chat-refs.ts
+  // comes along); file-tree.ts is what it takes the paths' names and folders from.
+  'src/renderer/src/lib/composer-suggest.ts': 'lib/composer-suggest.ts',
+  'src/renderer/src/lib/file-tree.ts': 'lib/file-tree.ts',
   'src/main/server-link/connection.ts': 'client/server-link/connection.ts',
   'src/main/server-link/device-channel.ts': 'client/server-link/device-channel.ts',
   'src/main/server-link/membership.ts': 'client/server-link/membership.ts',

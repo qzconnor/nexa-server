@@ -67,6 +67,8 @@ const EXTRA: Record<string, string> = {
   // comes along); file-tree.ts is what it takes the paths' names and folders from.
   'src/renderer/src/lib/composer-suggest.ts': 'lib/composer-suggest.ts',
   'src/renderer/src/lib/file-tree.ts': 'lib/file-tree.ts',
+  // Which waiting prompts are the user's and how they come back into the composer to be changed.
+  'src/renderer/src/lib/prompt-history.ts': 'lib/prompt-history.ts',
   'src/main/server-link/connection.ts': 'client/server-link/connection.ts',
   'src/main/server-link/device-channel.ts': 'client/server-link/device-channel.ts',
   'src/main/server-link/membership.ts': 'client/server-link/membership.ts',

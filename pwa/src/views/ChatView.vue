@@ -14,6 +14,7 @@ import { duration, resumeText } from '../format'
 import { host } from '../host'
 import { dockShells } from '../lib/shells'
 import { chatBlocks, type ChatBlock } from '../lib/tools'
+import { isOwnPrompt } from '../lib/prompt-history'
 import { linkState } from '../link'
 import { usePageTitle } from '../page-title'
 import { closeChatNotifications } from '../push/tidy'
@@ -298,6 +299,14 @@ async function update(patch: SessionUpdateInput): Promise<void> {
 async function stop(): Promise<void> {
   await host.call(IpcInvoke.sessionsInterrupt, [props.chat])
 }
+
+/**
+ * The user's waiting prompts come back into the composer to be changed, all of them, as with ↑ in the
+ * app: a phone has no arrow keys, so the last of them carries a button for it.
+ */
+const composer = useTemplateRef<InstanceType<typeof Composer>>('composer')
+const ownQueued = computed(() => (runtime.value.queued ?? []).filter(isOwnPrompt))
+const recallLabel = computed(() => (ownQueued.value.length > 1 ? 'Alle ändern' : 'Ändern'))
 </script>
 
 <template>
@@ -346,7 +355,15 @@ async function stop(): Promise<void> {
           <p v-if="!blocks.length" class="py-12 text-center text-sm text-muted-foreground">Noch keine Nachrichten.</p>
           <TimelineBlocks :blocks="shown" :items="chat.items" />
           <div v-if="runtime.queued?.length" class="mt-3 space-y-2">
-            <UserMessage v-for="item in runtime.queued" :key="item.id" :item="item" queued />
+            <UserMessage
+              v-for="item in runtime.queued"
+              :key="item.id"
+              :item="item"
+              queued
+              :recall="composer && item.id === ownQueued.at(-1)?.id ? recallLabel : undefined"
+              :recalling="composer?.recalling"
+              @recall="composer?.recallQueued()"
+            />
           </div>
           <p v-if="activity" class="mt-3 flex items-center gap-2 px-1 text-sm text-muted-foreground">
             <LoaderCircle v-if="running" class="size-4 animate-spin text-primary" />
@@ -405,6 +422,7 @@ async function stop(): Promise<void> {
           </div>
           <Composer
             v-if="canPrompt && chat?.loaded && meta"
+            ref="composer"
             v-model:menu="menuOpen"
             :draft-key="`${props.host}:${props.chat}`"
             :placeholder="placeholder"

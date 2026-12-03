@@ -1,5 +1,5 @@
 import { reactive, ref, shallowReactive, shallowRef } from 'vue'
-import type { ChatItem, ProviderId, SessionEvent, SessionRuntime } from './shared/chat'
+import type { ChatItem, ProviderId, SessionEvent, SessionRuntime, UserItem } from './shared/chat'
 import { IpcEvent, IpcInvoke } from './shared/ipc'
 import { SESSIONS_OLDER, type RemoteBroadcast, type RemoteItems } from './shared/remote'
 import type { RemoteWatch } from './shared/remote-ipc'
@@ -59,6 +59,13 @@ function entries<T extends { id: string }>(value: unknown): T[] {
 function isMeta(value: unknown): value is SessionMeta {
   const meta = value as SessionMeta | null
   return typeof meta === 'object' && meta !== null && typeof meta.id === 'string' && typeof meta.projectId === 'string'
+}
+
+/** A prompt as the computer gives one back; its pictures are paths there. */
+function isUserItem(value: unknown): value is UserItem {
+  const item = value as UserItem | null
+  if (typeof item !== 'object' || item === null || item.kind !== 'user' || typeof item.id !== 'string' || typeof item.text !== 'string') return false
+  return item.images === undefined || (Array.isArray(item.images) && item.images.every((path) => typeof path === 'string'))
 }
 
 function isDetail(value: unknown): value is SessionDetail {
@@ -313,6 +320,24 @@ export function createHostStore(remote: HostRemote) {
     return remote.invoke(at, ch, args)
   }
 
+  /**
+   * The user's prompts waiting for the agent of `id`, taken back from its CLI to be changed, oldest
+   * first; none when it took them up meanwhile. Gone from below the chat at once, not only when the
+   * computer's runtime event comes over the server.
+   */
+  async function withdrawQueued(id: string): Promise<UserItem[]> {
+    const answer = await call(IpcInvoke.sessionsWithdrawQueued, [id])
+    const back = Array.isArray(answer) ? answer.filter(isUserItem) : []
+    const current = runtimes.get(id)
+    if (back.length && current?.queued) {
+      const gone = new Set(back.map((u) => u.id))
+      const { queued, ...rest } = current
+      const left = queued.filter((u) => !gone.has(u.id))
+      runtimes.set(id, left.length ? { ...rest, queued: left } : rest)
+    }
+    return back
+  }
+
   function setSettings(settings: AppSettings | null): void {
     if (!settings) return
     limits.settings = settings
@@ -415,6 +440,7 @@ export function createHostStore(remote: HostRemote) {
     loadOlder,
     create,
     call,
+    withdrawQueued,
     onEvents,
     resync,
   }

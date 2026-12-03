@@ -36,6 +36,11 @@ export interface UserItem extends ItemBase {
    * steers it, Claude Code takes it up at its next step). It stands in the chat where the CLI took it.
    */
   steer?: boolean
+  /**
+   * Sent while the agent was at work, but its CLI ended before it took it up: it goes to the CLI with
+   * the chat's next prompt, and loses the mark then.
+   */
+  undelivered?: boolean
   /** Not the user's: the agent of another chat sent it with Nexa's chat tools (main/mcp/chat-tools.ts). */
   from?: ChatOrigin
 }
@@ -336,7 +341,10 @@ export interface TurnItem extends ItemBase {
   outputTokens?: number
   model?: string
   error?: string
-  /** It stopped at a usage limit of the account: the CLI refuses work until the limit resets. */
+  /**
+   * It stopped at a limit of the account: the CLI refuses work until the limit resets, or the account
+   * (an API key, a gateway's key) may spend no more.
+   */
   limit?: boolean
   /** What the turn's prompt changed in the chat's folders (Nexa's checkpoints); unset when nothing. */
   fileChanges?: FileChangeSummary

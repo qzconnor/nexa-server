@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHATS_KEPT, createHostStore, type HostRemote } from './host-store'
-import type { ChatItem, SessionEvent, SessionRuntime } from './shared/chat'
+import type { ChatItem, SessionEvent, SessionRuntime, UserItem } from './shared/chat'
 import { IpcEvent, IpcInvoke } from './shared/ipc'
 import { SESSIONS_OLDER } from './shared/remote'
 import type { RemoteWatch } from './shared/remote-ipc'
@@ -285,5 +285,41 @@ describe('host store', () => {
     host.reset()
     expect(remote.lastWatch).toEqual([])
     expect(host.sessions.value).toEqual([])
+  })
+
+  it('takes waiting prompts back and has them gone from below the chat before the computer says so', async () => {
+    const prompt = (id: string, images?: string[]): UserItem => ({ id, kind: 'user', text: id, ts: 1, provider: 'claude', ...(images ? { images } : {}) })
+    const remote = new FakeRemote()
+    remote.handlers[IpcInvoke.sessionsRuntimes] = () => ({ a: { ...running, queued: [prompt('q1'), prompt('q2', ['C:\\a.png']), prompt('q3')] } })
+    remote.handlers[IpcInvoke.sessionsWithdrawQueued] = () => [prompt('q1'), prompt('q2', ['C:\\a.png'])]
+    const host = createHostStore(remote)
+    await host.show(PC)
+
+    const back = await host.withdrawQueued('a')
+    expect(back.map((u) => u.id)).toEqual(['q1', 'q2'])
+    expect(back[1]?.images).toEqual(['C:\\a.png'])
+    expect(remote.calls.at(-1)).toEqual({ instance: PC, ch: IpcInvoke.sessionsWithdrawQueued, args: ['a'] })
+    expect(host.runtime('a').queued?.map((u) => u.id)).toEqual(['q3'])
+    expect(host.runtime('a').status).toBe('running')
+
+    // The CLI took the last one up meanwhile: nothing comes back, the queue stays as the computer says.
+    remote.handlers[IpcInvoke.sessionsWithdrawQueued] = () => []
+    expect(await host.withdrawQueued('a')).toEqual([])
+    expect(host.runtime('a').queued?.map((u) => u.id)).toEqual(['q3'])
+
+    // All of them back: the runtime has no queue left.
+    remote.handlers[IpcInvoke.sessionsWithdrawQueued] = () => [prompt('q3')]
+    await host.withdrawQueued('a')
+    expect(host.runtime('a')).toEqual(running)
+  })
+
+  it('takes only prompts from what the computer gives back', async () => {
+    const remote = new FakeRemote()
+    remote.handlers[IpcInvoke.sessionsWithdrawQueued] = () => [{ id: 'x' }, 'q1', { id: 'q2', kind: 'user', text: 'ok', ts: 1, provider: 'claude', images: [1] }]
+    const host = createHostStore(remote)
+    await host.show(PC)
+    expect(await host.withdrawQueued('a')).toEqual([])
+    remote.handlers[IpcInvoke.sessionsWithdrawQueued] = () => null
+    expect(await host.withdrawQueued('a')).toEqual([])
   })
 })

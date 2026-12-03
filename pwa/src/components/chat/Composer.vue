@@ -1,13 +1,21 @@
 <script lang="ts">
 import { reactive } from 'vue'
 
+import type { UserItem } from '../../shared/chat'
+import { withRecalled } from '../../lib/prompt-history'
+
 /** A picture for the prompt: shown from this device at once, sent to the computer meanwhile. */
 interface Picture {
   id: number
-  /** The picture on this device, for its thumbnail. */
-  url: string
+  /**
+   * The picture on this device, for its thumbnail; null for one of a prompt taken back from the queue
+   * until the computer gave it (`showRecalled`), and for good where it didn't.
+   */
+  url: string | null
   /** Where the computer keeps it, once it has it (`app:save-image`). */
   path: string | null
+  /** Sent or taken out: a thumbnail that comes after that is let go at once. */
+  dropped?: boolean
 }
 
 /** What was written and attached and not sent, per chat, while the page lives: leaving a chat for a moment keeps it. */
@@ -17,15 +25,31 @@ let nextPicture = 0
 function newPicture(blob: Blob): Picture {
   return reactive({ id: nextPicture++, url: URL.createObjectURL(blob), path: null })
 }
+
+/**
+ * The draft once prompts taken back from the queue came into it, as the app's ↑ does (`withRecalled`):
+ * their texts ahead of what was written, their pictures ahead of those attached, each once. `caret`:
+ * the end of what came back.
+ */
+function recalledDraft(
+  draft: { text: string; pictures: Picture[] },
+  back: readonly UserItem[],
+): { text: string; pictures: Picture[]; caret: number } {
+  const next = withRecalled({ text: draft.text, images: [] }, back)
+  const attached = new Set(draft.pictures.map((p) => p.path))
+  const recalled = next.images.filter((path) => !attached.has(path)).map((path) => reactive<Picture>({ id: nextPicture++, url: null, path }))
+  return { text: next.text, pictures: [...recalled, ...draft.pictures], caret: next.caret }
+}
 </script>
 
 <script setup lang="ts">
-import { ArrowUp, ChevronUp, GitPullRequest, GitPullRequestDraft, LoaderCircle, Plus, Square, X } from '@lucide/vue'
+import { ArrowUp, ChevronUp, GitPullRequest, GitPullRequestDraft, Image, LoaderCircle, Plus, Square, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useChatRefs, useOpenChat } from '../../composables/useChatRefs'
 import { host, projectFiles } from '../../host'
 import { applySuggestion, filterChats, findPaths, triggerAt, typedOut, type Suggestion, type SuggestTrigger } from '../../lib/composer-suggest'
 import { effortLabel, effortTone } from '../../lib/effort'
+import { isOwnPrompt } from '../../lib/prompt-history'
 import { pullRequestState, pullRequestToneClass } from '../../lib/pull-requests'
 import { usePullRequests } from '../../pull-requests'
 import type { ContextUsage, PermissionMode, ProviderId } from '../../shared/chat'
@@ -53,7 +77,8 @@ import PullRequestsCard from './PullRequestsCard.vue'
  * composer, one at a time (FloatingPane.vue). Enter sends where there is a keyboard (Shift+Enter: a new
  * line); on a phone Enter is a new line and the button sends, as in its messengers. As in the app, `@`
  * completes a file of the chat's folder and `#` another chat of the computer (while its agents have the
- * chat tools), marked in the field; the text goes as written, the computer resolves the names.
+ * chat tools), marked in the field; the text goes as written, the computer resolves the names. The
+ * user's prompts waiting for the agent come back into the field to be changed (`recallQueued`).
  */
 const props = defineProps<{
   draftKey: string
@@ -90,6 +115,8 @@ const pictures = ref<Picture[]>(draft?.pictures ?? [])
 const sending = ref(false)
 const stopping = ref(false)
 const error = ref<string | null>(null)
+/** Says something that went otherwise than asked, but went (a prompt already taken up); gone with the next change. */
+const notice = ref<string | null>(null)
 /** One of the menus over the composer is open; the page hides what rests on the composer meanwhile. */
 const menuOpen = defineModel<boolean>('menu', { default: false })
 const field = useTemplateRef<HTMLTextAreaElement>('field')
@@ -113,15 +140,21 @@ watch(
     text.value = next?.text ?? ''
     pictures.value = next?.pictures ?? []
     error.value = null
+    notice.value = null
   },
 )
 watch(text, () => {
   keep(props.draftKey)
   error.value = null
+  notice.value = null
   void nextTick(fit)
 })
 onMounted(fit)
-onBeforeUnmount(() => keep(props.draftKey))
+let unmounted = false
+onBeforeUnmount(() => {
+  unmounted = true
+  keep(props.draftKey)
+})
 
 /** Grows with its text, up to a third of the screen. */
 function fit(): void {
@@ -147,7 +180,10 @@ function onInput(event: Event): void {
 }
 
 function forget(list: Picture[]): void {
-  for (const picture of list) URL.revokeObjectURL(picture.url)
+  for (const picture of list) {
+    picture.dropped = true
+    if (picture.url) URL.revokeObjectURL(picture.url)
+  }
 }
 
 async function submit(): Promise<void> {
@@ -182,8 +218,95 @@ async function interrupt(): Promise<void> {
   }
 }
 
+// --- Prompts waiting for the agent, back into the field to be changed ------------------------------------
+
+/** The user's own prompts waiting below the chat; those of other chats' agents aren't theirs to change. */
+const ownQueued = computed(() => (host.runtime(props.sessionId).queued ?? []).filter(isOwnPrompt))
+const recalling = ref(false)
+
+/**
+ * All of the user's waiting prompts leave the queue (the CLI lets go of them) and come back ahead of
+ * what is written, as with ↑ in the app: from „Ändern“ under them, or ↑ at the very start of the field
+ * where there is a keyboard. Another chat open by then, or none: they go into the draft of the one they
+ * waited in.
+ */
+async function recallQueued(): Promise<void> {
+  if (recalling.value) return
+  recalling.value = true
+  const key = props.draftKey
+  const sessionId = props.sessionId
+  const name = PROVIDERS[props.provider].name
+  error.value = null
+  notice.value = null
+  try {
+    const back = await host.withdrawQueued(sessionId)
+    const here = !unmounted && key === props.draftKey
+    if (!back.length) {
+      if (here) notice.value = `${name} hat die Nachricht schon aufgenommen.`
+      return
+    }
+    if (!here) {
+      const draft = drafts.get(key) ?? { text: '', pictures: [] }
+      const next = recalledDraft(draft, back)
+      drafts.set(key, { text: next.text, pictures: next.pictures })
+      void showRecalled(next.pictures, sessionId)
+      return
+    }
+    const next = recalledDraft({ text: text.value, pictures: pictures.value }, back)
+    void showRecalled(next.pictures, sessionId)
+    text.value = next.text
+    pictures.value = next.pictures
+    keep(key)
+    await nextTick()
+    const el = field.value
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(next.caret, next.caret)
+  } catch (e) {
+    if (!unmounted && key === props.draftKey) error.value = `Nicht zurückgeholt: ${e instanceof Error ? e.message : String(e)}`
+  } finally {
+    recalling.value = false
+  }
+}
+
+/**
+ * Thumbnails of the pictures that came back with prompts: the computer still gives them out after it
+ * took the prompts back (`sessions:image`). Where it doesn't (an older Nexa, the file gone), they stay a tile.
+ */
+async function showRecalled(list: readonly Picture[], sessionId: string): Promise<void> {
+  await Promise.all(
+    list
+      .filter((p) => !p.url && p.path)
+      .map(async (picture) => {
+        try {
+          const image = (await host.call(IpcInvoke.sessionsImage, [sessionId, picture.path])) as { type?: unknown; data?: unknown } | null
+          if (typeof image?.type !== 'string' || !image.type.startsWith('image/') || typeof image.data !== 'string') return
+          const bytes = Uint8Array.from(atob(image.data), (c) => c.charCodeAt(0))
+          const url = URL.createObjectURL(new Blob([bytes], { type: image.type }))
+          if (picture.dropped) URL.revokeObjectURL(url)
+          else picture.url = url
+        } catch {
+          // It stays a tile; the computer still has the picture for the prompt.
+        }
+      }),
+  )
+}
+
+/** ↑ at the very start of the field, while prompts of the user wait: they come back to be changed. */
+function recallKey(event: KeyboardEvent): boolean {
+  if (event.key !== 'ArrowUp' || event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false
+  const el = field.value
+  if (!ownQueued.value.length || !el || el.selectionStart !== 0 || el.selectionEnd !== 0) return false
+  event.preventDefault()
+  void recallQueued()
+  return true
+}
+
+defineExpose({ recallQueued, recalling })
+
 function onKeydown(event: KeyboardEvent): void {
   if (suggestKey(event)) return
+  if (recallKey(event)) return
   if (event.key !== 'Enter' || event.isComposing) return
   if (event.shiftKey || (coarse.matches && !event.ctrlKey && !event.metaKey)) return
   event.preventDefault()
@@ -577,9 +700,25 @@ function insertCommand(insert: string): void {
     <div class="floating">
       <div class="glass bar-round pane-edge border border-foreground/10 transition-colors focus-within:border-ring/60">
         <p v-if="error" class="px-4 pt-3 text-xs text-destructive" role="alert">{{ error }}</p>
+        <p v-else-if="notice" class="px-4 pt-3 text-xs text-muted-foreground" role="status">{{ notice }}</p>
         <div v-if="pictures.length" class="flex gap-2 overflow-x-auto px-3 pt-3">
           <div v-for="picture in pictures" :key="picture.id" class="relative shrink-0 p-1.5">
-            <img :src="picture.url" alt="" class="size-16 rounded-xl border border-foreground/10 object-cover" :class="{ 'opacity-50': !picture.path }" />
+            <img
+              v-if="picture.url"
+              :src="picture.url"
+              alt=""
+              class="size-16 rounded-xl border border-foreground/10 object-cover"
+              :class="{ 'opacity-50': !picture.path }"
+            />
+            <!-- Taken back from the queue: a tile until its thumbnail comes from the computer, or if none comes. -->
+            <div
+              v-else
+              class="flex size-16 items-center justify-center rounded-xl border border-foreground/10 bg-secondary text-muted-foreground"
+              role="img"
+              aria-label="Bild der zurückgeholten Nachricht"
+            >
+              <Image class="size-5" />
+            </div>
             <LoaderCircle v-if="!picture.path" class="absolute inset-0 m-auto size-5 animate-spin" aria-label="Wird angehängt" />
             <button
               type="button"

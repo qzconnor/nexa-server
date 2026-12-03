@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, Image, MessageSquareShare } from '@lucide/vue'
+import { ChevronDown, Image, LoaderCircle, MessageSquareShare, Pencil } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { useChatRefs, useOpenChat } from '../../composables/useChatRefs'
 import { host } from '../../host'
@@ -12,7 +12,17 @@ import MarkdownText from './MarkdownText.vue'
  * above „Mehr anzeigen“: on a phone it would push all that came after it off the screen. Other chats of
  * the computer it names with `#` are marked and open with a tap, as in the app.
  */
-const props = defineProps<{ item: UserItem; queued?: boolean }>()
+const props = defineProps<{
+  item: UserItem
+  queued?: boolean
+  /**
+   * The label of the button that takes the user's waiting prompts back into the composer (`recall`); the
+   * page gives it to the last of them only, since all of them come back.
+   */
+  recall?: string
+  recalling?: boolean
+}>()
+const emit = defineEmits<{ recall: [] }>()
 
 const chatRefs = useChatRefs(host, () => host.activeId.value ?? undefined)
 /** Only a prompt that may name a chat looks them up: the others don't render again when they change. */
@@ -48,12 +58,12 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <div class="flex flex-col items-end gap-1" :class="{ 'opacity-60': queued }">
-    <p v-if="item.from" class="flex items-center gap-1 px-1 text-xs text-muted-foreground">
+  <div class="flex flex-col items-end gap-1">
+    <p v-if="item.from" class="flex items-center gap-1 px-1 text-xs text-muted-foreground" :class="{ 'opacity-60': queued }">
       <MessageSquareShare class="size-3.5" />
       Von „{{ item.from.title }}“<template v-if="item.from.device"> auf {{ item.from.device.name }}</template>
     </p>
-    <div class="max-w-[85%] min-w-0 rounded-2xl rounded-br-md border border-border bg-secondary px-3.5 py-2">
+    <div class="max-w-[85%] min-w-0 rounded-2xl rounded-br-md border border-border bg-secondary px-3.5 py-2" :class="{ 'opacity-60': queued }">
       <!-- Clipped only while folded; the text inside keeps its full height, which is what is measured. -->
       <div v-if="item.text" :class="folded && 'fade-end max-h-64 overflow-hidden'">
         <div ref="body">
@@ -75,7 +85,22 @@ onBeforeUnmount(() => observer?.disconnect())
         {{ item.images.length === 1 ? '1 Bild' : `${item.images.length} Bilder` }}
       </p>
     </div>
-    <p v-if="queued" class="px-1 text-xs text-muted-foreground">Wartet, bis der Agent es aufnimmt</p>
+    <div v-if="queued" class="flex flex-wrap items-center justify-end gap-x-2 px-1 text-xs text-muted-foreground">
+      <span class="opacity-60">Wartet, bis der Agent es aufnimmt</span>
+      <!-- Faded like the prompt it would look switched off; a tap target of a finger's size, not of the text's. -->
+      <button
+        v-if="recall"
+        type="button"
+        class="-my-1 flex items-center gap-1 rounded-md px-2 py-1.5 font-medium text-foreground hover:bg-accent disabled:opacity-50"
+        :disabled="recalling"
+        title="Holt deine wartenden Nachrichten ins Eingabefeld zurück, damit du sie ändern kannst. Der Agent bekommt sie dann nicht."
+        @click="emit('recall')"
+      >
+        <LoaderCircle v-if="recalling" class="size-3.5 animate-spin" />
+        <Pencil v-else class="size-3.5" />
+        {{ recall }}
+      </button>
+    </div>
     <p v-else-if="item.steer" class="px-1 text-xs text-muted-foreground">Während der Arbeit gesendet</p>
   </div>
 </template>

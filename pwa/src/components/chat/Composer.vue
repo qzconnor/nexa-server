@@ -733,13 +733,13 @@ function insertCommand(insert: string): void {
         <div class="relative">
           <!--
             The same text, transparent, behind the field: only the marks of the chats named with `#` show. Both
-            space their words a little wider, so that a mark's tint has room around its name.
+            lay out their text alike (spacing included), else the marks slip off their words.
           -->
           <div
             v-if="marked"
             ref="mirror"
             aria-hidden="true"
-            class="pointer-events-none absolute inset-0 overflow-hidden px-4 pt-3.5 pb-1.5 text-base leading-relaxed [word-spacing:0.15em] [overflow-wrap:break-word] whitespace-pre-wrap text-transparent select-none"
+            class="pointer-events-none absolute inset-0 overflow-hidden px-4 pt-3.5 pb-1.5 text-base leading-relaxed [overflow-wrap:break-word] whitespace-pre-wrap text-transparent select-none"
           >
             <template v-for="(part, i) in marked" :key="i"><mark v-if="part.id" class="chat-ref-mark" :data-chat="part.id" :data-hot="part.id === hotChat || undefined">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template>
           </div>
@@ -747,7 +747,7 @@ function insertCommand(insert: string): void {
             ref="field"
             :value="text"
             rows="1"
-            class="relative block max-h-[33vh] min-h-12 w-full resize-none bg-transparent px-4 pt-3.5 pb-1.5 text-base leading-relaxed [word-spacing:0.15em] outline-none placeholder:text-muted-foreground/70"
+            class="relative block max-h-[33vh] min-h-12 w-full resize-none bg-transparent px-4 pt-3.5 pb-1.5 text-base leading-relaxed outline-none placeholder:text-muted-foreground/70"
             :class="hotChat && 'cursor-pointer'"
             :title="markHint"
             :placeholder="placeholder"

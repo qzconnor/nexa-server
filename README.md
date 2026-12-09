@@ -132,6 +132,11 @@ Stand:
   Computer es unter Einstellungen › Chat so will); Lesen, Suchen und andere Werkzeuge auf Tipp. Änderungen
   wie in der Desktop-App: mit Zeilennummern und dem Code in den Farben seiner Sprache. Eigene Nachrichten in
   Markdown, lange eingeklappt mit „Mehr anzeigen“.
+- Zusehen, was ein Agent im Browser neben dem Chat tut: eine Karte mit Titel und Adresse des Tabs, einem
+  Livebild der Seite und der laufenden Aktion, darunter die Schritte. Bedienen lässt sich die Seite nur am
+  Computer; übernimmt man sie dort, pausiert die Vorschau. Bilder kommen nur, solange der Agent in der
+  Seite arbeitet und die Karte zu sehen ist, höchstens eins je Sekunde, danach bleibt das letzte stehen;
+  der Knopf oben rechts pausiert sie auf diesem Gerät (spart mobile Daten). Braucht Nexa auf dem Computer in einer Version mit Browser für andere Geräte.
 - Ab der Stufe „Prompts senden“ eigene Prompts schicken und abbrechen.
 - Unter der Eingabe die offenen Pull Requests des Repositorys, in dem der Chat arbeitet, wie in der
   Desktop-App: der des Branches mit Nummer und Stand, ein Tipp zeigt alle und öffnet einen auf GitHub. Der

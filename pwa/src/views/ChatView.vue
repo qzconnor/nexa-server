@@ -136,6 +136,8 @@ const dockAgents = computed(() => {
   const open = agentId.value ? items.find((i): i is AgentItem => i.kind === 'agent' && i.id === agentId.value) : undefined
   return open ? [open] : []
 })
+/** The newest of the agent's work in the browser: its card shows the page live. */
+const liveBrowser = computed(() => blocks.value.findLast((b) => b.type === 'browser')?.id ?? null)
 /** The shells running in the background (and those since the last prompt while one does). */
 const dockShellList = computed(() => (chat.value?.loaded ? dockShells(chat.value.items) : []))
 
@@ -353,7 +355,7 @@ const recallLabel = computed(() => (ownQueued.value.length > 1 ? 'Alle ändern' 
             <p v-if="olderError" class="text-xs text-destructive">{{ olderError }}</p>
           </div>
           <p v-if="!blocks.length" class="py-12 text-center text-sm text-muted-foreground">Noch keine Nachrichten.</p>
-          <TimelineBlocks :blocks="shown" :items="chat.items" />
+          <TimelineBlocks :blocks="shown" :items="chat.items" :session-id="props.chat" :live-browser="liveBrowser" />
           <div v-if="runtime.queued?.length" class="mt-3 space-y-2">
             <UserMessage
               v-for="item in runtime.queued"

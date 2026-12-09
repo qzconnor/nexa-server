@@ -84,6 +84,8 @@ Vor dem Abschluss einer Änderung: `npm run typecheck` und `npm test`.
   (`lib/session-tree.ts`), „Alle“ oder „Aktiv“ (`isLive` in `chat-state.ts`), und neue Chats (`new-chat.ts`);
   Ansicht und Aufklappen merkt `pwa/src/chats-view.ts` je Gerät. `pwa/src/scrollbar.ts`: Header, Dock und Eingabe lassen den Platz des
   Scrollbalkens frei (`.px-dock`), damit sie mit der Seite fluchten.
+  `pwa/src/browser-store.ts`: der Browser neben den Chats des gezeigten Computers (Tabs, wer steuert, was der
+  Agent gerade tut, Livebild auf Abruf über `browser:next-frame`), für `components/chat/BrowserCard.vue`.
   `pwa/src/inbox-store.ts`: die Inbox über alle Computer (`sessions:inbox`, neu geholt nach Ereignissen).
   `pwa/src/watches.ts`: Host-Store und Inbox beobachten Computer gemeinsam über einen `setWatch`.
   Antworten auf Rückfragen gibt die Seite über `RESPONDER` (`components/chat/respond.ts`) an die Karten.

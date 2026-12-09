@@ -3,6 +3,7 @@ import type { ChatBlock } from '../../lib/tools'
 import type { ChatItem } from '../../shared/chat'
 import AgentCard from './AgentCard.vue'
 import AssistantMessage from './AssistantMessage.vue'
+import BrowserCard from './BrowserCard.vue'
 import InteractionCard from './InteractionCard.vue'
 import NoticeRow from './NoticeRow.vue'
 import RenderSpecView from './RenderSpecView.vue'
@@ -13,8 +14,12 @@ import ToolRow from './ToolRow.vue'
 import TurnFooter from './TurnFooter.vue'
 import UserMessage from './UserMessage.vue'
 
-/** The blocks of a thread (`chatBlocks`); `items`: all of the chat's, for the work of its subagents. */
-defineProps<{ blocks: ChatBlock[]; items: ChatItem[] }>()
+/**
+ * The blocks of a thread (`chatBlocks`); `items`: all of the chat's, for the work of its subagents.
+ * With `sessionId` the agent's work in the browser shows as a card with the page, `liveBrowser` the
+ * block of it that is live; without (a subagent's work), as its steps.
+ */
+defineProps<{ blocks: ChatBlock[]; items: ChatItem[]; sessionId?: string; liveBrowser?: string | null }>()
 
 function keyOf(block: ChatBlock): string {
   return block.type === 'item' ? block.item.id : block.id
@@ -25,7 +30,10 @@ function keyOf(block: ChatBlock): string {
   <div class="space-y-3">
     <template v-for="block in blocks" :key="keyOf(block)">
       <ToolGroup v-if="block.type === 'tools'" :tools="block.tools" />
-      <ToolGroup v-else-if="block.type === 'browser'" :tools="block.tools" browser />
+      <template v-else-if="block.type === 'browser'">
+        <BrowserCard v-if="sessionId" :tools="block.tools" :block-id="block.id" :session-id="sessionId" :live="block.id === liveBrowser" />
+        <ToolGroup v-else :tools="block.tools" browser />
+      </template>
       <ThinkingBlock v-else-if="block.type === 'thinking'" :items="block.items" />
       <template v-else>
         <!-- The context Nexa hands a CLI when a chat moves to it: not the user's words. -->

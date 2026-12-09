@@ -2,7 +2,7 @@
 import { ChevronRight, Globe, LoaderCircle, Wrench } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { host } from '../../host'
-import { browserStep, nexaToolView, toolSummary } from '../../lib/tools'
+import { browserAction, browserStep, nexaToolView, toolSummary } from '../../lib/tools'
 import type { ToolItem } from '../../shared/chat'
 import { unfoldSettings } from '../../unfold-settings'
 import ToolRow from './ToolRow.vue'
@@ -52,7 +52,7 @@ const now = computed(() => {
       </span>
     </button>
     <div v-if="open" class="ml-3 border-l border-border pl-2">
-      <ToolRow v-for="tool in tools" :key="tool.id" :tool="tool" :browser="browser" />
+      <ToolRow v-for="tool in tools" :key="tool.id" :tool="tool" :browser="browser && !!browserAction(tool)" />
     </div>
   </div>
 </template>

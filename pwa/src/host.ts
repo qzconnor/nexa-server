@@ -1,3 +1,5 @@
+import { watch } from 'vue'
+import { createBrowserStore } from './browser-store'
 import { link, remote } from './client'
 import { createHostStore } from './host-store'
 import { createProjectFiles } from './project-files'
@@ -12,11 +14,21 @@ export const host = createHostStore({
   setWatch: (list) => watches.set('host', list),
 })
 
+/** The browser beside the chats of the computer shown, for the browser cards in its chats. */
+export const browsers = createBrowserStore({ invoke: (instance, ch, args) => remote.invoke(instance, ch, args) })
+watch(host.instance, (id) => browsers.show(id), { immediate: true })
+
 /** The files of a chat's folder on a computer, for `@` in the composer. */
 export const projectFiles = createProjectFiles((instance, ch, args) => remote.invoke(instance, ch, args))
 
-remote.on('events', (from, events) => host.onEvents(from, events))
-remote.on('resync', (from) => void host.resync(from))
+remote.on('events', (from, events) => {
+  host.onEvents(from, events)
+  browsers.onEvents(from, events)
+})
+remote.on('resync', (from) => {
+  void host.resync(from)
+  void browsers.resync(from)
+})
 link.on('changed', (state) => {
   if (state.status === 'unpaired') host.reset()
   // Removed from the namespace: nothing of it to show or watch any more.

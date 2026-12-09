@@ -1,19 +1,7 @@
 import { reactive, ref, shallowReactive, shallowRef } from 'vue'
-import type { BrowserActivity, BrowserControlState, BrowserFrame, BrowserTabInfo } from './shared/browser'
+import type { BrowserActivity, BrowserControlState, BrowserFrame, BrowserFrameUpdate, BrowserTabInfo } from './shared/browser'
 import { BrowserEvent, BrowserInvoke } from './shared/browser-ipc'
 import type { RemoteBroadcast } from './shared/remote'
-
-/**
- * `BrowserInvoke.nextFrame` and `BrowserFrameUpdate` of the app (`shared/browser-ipc.ts`,
- * `shared/browser.ts`), here until `npm run sync:app` brings them: `[tabId, after]` → the next picture
- * of the tab's page newer than `after`, or null after a while without one.
- */
-export const NEXT_FRAME = 'browser:next-frame'
-
-export interface BrowserFrameUpdate {
-  seq: number
-  frame: BrowserFrame
-}
 
 /** The part of the Remote Control client the store needs (client/remote/remote-client.ts). */
 export interface BrowserRemote {
@@ -303,7 +291,7 @@ export function createBrowserStore(remote: BrowserRemote) {
       if (!at) return
       const asked = Date.now()
       try {
-        const answer = await remote.invoke(at, NEXT_FRAME, [id, seqs.get(id) ?? null])
+        const answer = await remote.invoke(at, BrowserInvoke.nextFrame, [id, seqs.get(id) ?? null])
         if (gen !== generation) return
         failures = 0
         if (isFrameUpdate(answer)) {

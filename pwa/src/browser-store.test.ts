@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createBrowserStore, NEXT_FRAME, type BrowserRemote } from './browser-store'
+import { createBrowserStore, type BrowserRemote } from './browser-store'
 import type { BrowserActivity, BrowserControlState, BrowserFrame, BrowserTabInfo, BrowserTabsState } from './shared/browser'
 import { BrowserEvent, BrowserInvoke } from './shared/browser-ipc'
+import { parseRemoteEvents, type RemoteBroadcast } from './shared/remote'
 
 const PC = 'PC0000000000000000000A'
 
@@ -44,13 +45,13 @@ class FakeRemote implements BrowserRemote {
     if (this.refuse) throw new Refused()
     if (ch === BrowserInvoke.tabs) return this.tabs
     if (ch === BrowserInvoke.controls) return this.controls
-    if (ch === NEXT_FRAME) return new Promise((resolve, reject) => this.asks.push({ args, resolve, reject }))
+    if (ch === BrowserInvoke.nextFrame) return new Promise((resolve, reject) => this.asks.push({ args, resolve, reject }))
     throw new Error(`no handler for ${ch}`)
   }
 
   /** The asks for pictures so far, as their arguments. */
   get asked(): unknown[][] {
-    return this.calls.filter((c) => c.ch === NEXT_FRAME).map((c) => c.args)
+    return this.calls.filter((c) => c.ch === BrowserInvoke.nextFrame).map((c) => c.args)
   }
 }
 
@@ -117,6 +118,21 @@ describe('browser store', () => {
     store.onEvents(PC, [{ ch: BrowserEvent.activity, args: ['t1', activity(2, 'Klickt auf „Anmelden“', 'done')] }])
     expect(store.activity('t1')).toBeNull()
     expect(store.logs.get('t1')?.map((line) => line.id)).toEqual([1, 2, 3])
+  })
+
+  it('gets the computer’s browser events as the client lets them through', async () => {
+    const { store } = await setup()
+    const events = parseRemoteEvents({
+      events: [
+        { ch: BrowserEvent.tabs, args: [{ tabs: [{ ...tab('t1', 's1'), url: 'https://koch.example/', title: 'Was koch ich?' }], shown: { s1: 't1' } }] },
+        { ch: BrowserEvent.control, args: ['t1', control('s1', { busy: true })] },
+        { ch: BrowserEvent.activity, args: ['t1', activity(1, 'Öffnet koch.example', 'running')] },
+      ],
+    })
+    store.onEvents(PC, (events ?? []) as RemoteBroadcast[])
+    expect(store.tab('t1')?.title).toBe('Was koch ich?')
+    expect(store.controls.get('t1')?.busy).toBe(true)
+    expect(store.activity('t1')).toBe('Öffnet koch.example')
   })
 
   it('ignores the events of another computer and broken ones', async () => {

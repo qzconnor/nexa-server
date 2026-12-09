@@ -111,8 +111,9 @@ const placeholder = computed(() => {
   if (!tab.value) return 'Der Tab ist geschlossen.'
   if (livePaused.value) return 'Livebild pausiert'
   if (!control.value) return 'Kein Bild der Seite.'
-  if (acting.value) return 'Die Seite lädt …'
-  return 'Wartet auf ein Bild …'
+  if (acting.value || settling.value) return 'Die Seite lädt …'
+  // The computer draws a page no agent works in only while its panel shows it: there may be none.
+  return 'Noch kein Bild der Seite.'
 })
 
 const address = computed(() => {

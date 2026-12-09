@@ -158,6 +158,7 @@ const took = computed(() => {
   const end = running.value ? now.value : Math.max(...props.tools.map((t) => t.endedAt ?? t.startedAt))
   return duration(end - first.startedAt)
 })
+const stepsLabel = computed(() => `${props.tools.length} ${props.tools.length === 1 ? 'Schritt' : 'Schritte'}`)
 const runningStep = computed(() => {
   const tool = props.tools.findLast((t) => t.status === 'running' || t.status === 'pending')
   return tool && browserAction(tool) ? browserStep(tool).title : null
@@ -165,83 +166,110 @@ const runningStep = computed(() => {
 </script>
 
 <template>
-  <!-- Only as wide as the page's picture, flush with the chat's right edge, as in the app. -->
-  <figure ref="card" class="ml-auto overflow-hidden rounded-xl border border-border bg-card text-sm" :style="{ width: cardWidth }">
-    <figcaption class="flex h-10 items-center gap-2 border-b border-border pr-1.5 pl-3">
-      <Globe class="size-4 shrink-0 text-muted-foreground" />
-      <span class="min-w-0 truncate font-medium">{{ page?.title || 'Browser' }}</span>
-      <span v-if="address" class="min-w-0 truncate font-mono text-xs text-muted-foreground" :title="page?.url">{{ address }}</span>
+  <div ref="card">
+    <!--
+      No picture to show (an older card whose run ended before the first came, a computer without
+      pictures): one line like the other tool groups, not an empty frame.
+    -->
+    <div v-if="!showsPicture">
       <button
-        v-if="live && pictures && tab"
         type="button"
-        class="ml-auto flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-        :aria-label="livePaused ? 'Livebild fortsetzen' : 'Livebild pausieren'"
-        :title="livePaused ? 'Livebild fortsetzen' : 'Livebild pausieren (spart mobile Daten)'"
-        @click="livePaused = !livePaused"
+        class="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm text-muted-foreground hover:bg-accent"
+        :aria-expanded="showSteps"
+        @click="showSteps = !showSteps"
       >
-        <Play v-if="livePaused" class="size-4" />
-        <Pause v-else class="size-4" />
+        <Globe class="size-4 shrink-0" />
+        <span class="min-w-0 truncate">{{ page?.title || 'Browser' }}</span>
+        <span v-if="address" class="min-w-0 truncate font-mono text-xs" :title="page?.url">{{ address }}</span>
+        <span class="shrink-0 text-xs">· {{ stepsLabel }}</span>
+        <span v-if="failed" class="shrink-0 text-xs text-destructive">· {{ failed }} fehlgeschlagen</span>
+        <span class="ml-auto flex shrink-0 items-center gap-1 text-xs tabular-nums">
+          {{ took }}
+          <LoaderCircle v-if="running" class="size-3.5 animate-spin" aria-label="Läuft" />
+          <ChevronRight class="size-3.5 transition-transform" :class="{ 'rotate-90': showSteps }" />
+        </span>
       </button>
-    </figcaption>
-
-    <div
-      v-if="showsPicture"
-      class="relative w-full overflow-hidden bg-background/40"
-      :class="!frame && 'h-32'"
-      :style="frame ? { aspectRatio: ratio, maxHeight: PICTURE_MAX_HEIGHT } : undefined"
-    >
-      <img
-        v-if="frame"
-        :src="frame.url"
-        alt=""
-        draggable="false"
-        class="size-full object-cover object-top transition select-none"
-        :class="takenOver && 'opacity-35 blur-[2px] grayscale'"
-      />
-      <span v-else-if="!takenOver" class="flex size-full flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
-        <Globe class="size-6 opacity-60" />
-        {{ placeholder }}
-      </span>
-
-      <!-- The user has the page at the computer: what they type there (a login) stays there. -->
-      <div v-if="takenOver" class="absolute inset-0 flex items-center justify-center p-3">
-        <div class="glass flex flex-col items-center gap-1 rounded-xl border border-border px-4 py-3 text-center text-balance shadow-lg">
-          <span class="flex items-center gap-2 font-medium">
-            <MousePointerClick class="size-4 text-primary" />
-            Am Rechner übernommen
-          </span>
-          <span class="text-xs text-muted-foreground">Die Vorschau ist pausiert, bis der Browser zurückgegeben wird.</span>
-        </div>
+      <div v-if="showSteps" class="ml-3 border-l border-border pl-2">
+        <ToolRow v-for="tool in tools" :key="tool.id" :tool="tool" :browser="!!browserAction(tool)" />
       </div>
-      <!-- What the agent does, over the page while it acts. -->
-      <span
-        v-else-if="acting && frame"
-        class="glass pointer-events-none absolute top-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs shadow-sm"
-      >
-        <span class="size-1.5 shrink-0 rounded-full" :class="livePaused ? 'bg-muted-foreground' : 'animate-pulse bg-primary'" />
-        <span class="shrink-0 font-medium">{{ livePaused ? 'Pausiert' : 'Live' }}</span>
-        <span v-if="activity" class="min-w-0 truncate text-muted-foreground">{{ activity }}</span>
-      </span>
     </div>
 
-    <button
-      type="button"
-      class="flex h-9 w-full items-center gap-2 px-3 text-left text-xs text-muted-foreground hover:bg-accent"
-      :class="showsPicture && 'border-t border-border'"
-      :aria-expanded="showSteps"
-      @click="showSteps = !showSteps"
-    >
-      <ChevronRight class="size-3.5 shrink-0 transition-transform" :class="{ 'rotate-90': showSteps }" />
-      <span class="shrink-0">{{ tools.length }} {{ tools.length === 1 ? 'Schritt' : 'Schritte' }}</span>
-      <span v-if="failed" class="shrink-0 text-destructive">· {{ failed }} fehlgeschlagen</span>
-      <span v-if="!showSteps && runningStep" class="min-w-0 truncate">· {{ runningStep }}</span>
-      <span class="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums">
-        {{ took }}
-        <LoaderCircle v-if="running" class="size-3.5 animate-spin" aria-label="Läuft" />
-      </span>
-    </button>
-    <div v-if="showSteps" class="border-t border-border px-1 py-1">
-      <ToolRow v-for="tool in tools" :key="tool.id" :tool="tool" :browser="!!browserAction(tool)" />
-    </div>
-  </figure>
+    <!-- Only as wide as the page's picture, flush with the chat's right edge, as in the app. -->
+    <figure v-else class="ml-auto overflow-hidden rounded-xl border border-border bg-card text-sm" :style="{ width: cardWidth }">
+      <figcaption class="flex h-10 items-center gap-2 border-b border-border pr-1.5 pl-3">
+        <Globe class="size-4 shrink-0 text-muted-foreground" />
+        <span class="min-w-0 truncate font-medium">{{ page?.title || 'Browser' }}</span>
+        <span v-if="address" class="min-w-0 truncate font-mono text-xs text-muted-foreground" :title="page?.url">{{ address }}</span>
+        <button
+          v-if="live && pictures && tab"
+          type="button"
+          class="ml-auto flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          :aria-label="livePaused ? 'Livebild fortsetzen' : 'Livebild pausieren'"
+          :title="livePaused ? 'Livebild fortsetzen' : 'Livebild pausieren (spart mobile Daten)'"
+          @click="livePaused = !livePaused"
+        >
+          <Play v-if="livePaused" class="size-4" />
+          <Pause v-else class="size-4" />
+        </button>
+      </figcaption>
+
+      <div
+        class="relative w-full overflow-hidden bg-background/40"
+        :class="!frame && 'h-32'"
+        :style="frame ? { aspectRatio: ratio, maxHeight: PICTURE_MAX_HEIGHT } : undefined"
+      >
+        <img
+          v-if="frame"
+          :src="frame.url"
+          alt=""
+          draggable="false"
+          class="size-full object-cover object-top transition select-none"
+          :class="takenOver && 'opacity-35 blur-[2px] grayscale'"
+        />
+        <span v-else-if="!takenOver" class="flex size-full flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+          <Globe class="size-6 opacity-60" />
+          {{ placeholder }}
+        </span>
+
+        <!-- The user has the page at the computer: what they type there (a login) stays there. -->
+        <div v-if="takenOver" class="absolute inset-0 flex items-center justify-center p-3">
+          <div class="glass flex flex-col items-center gap-1 rounded-xl border border-border px-4 py-3 text-center text-balance shadow-lg">
+            <span class="flex items-center gap-2 font-medium">
+              <MousePointerClick class="size-4 text-primary" />
+              Am Rechner übernommen
+            </span>
+            <span class="text-xs text-muted-foreground">Die Vorschau ist pausiert, bis der Browser zurückgegeben wird.</span>
+          </div>
+        </div>
+        <!-- What the agent does, over the page while it acts. -->
+        <span
+          v-else-if="acting && frame"
+          class="glass pointer-events-none absolute top-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs shadow-sm"
+        >
+          <span class="size-1.5 shrink-0 rounded-full" :class="livePaused ? 'bg-muted-foreground' : 'animate-pulse bg-primary'" />
+          <span class="shrink-0 font-medium">{{ livePaused ? 'Pausiert' : 'Live' }}</span>
+          <span v-if="activity" class="min-w-0 truncate text-muted-foreground">{{ activity }}</span>
+        </span>
+      </div>
+
+      <button
+        type="button"
+        class="flex h-9 w-full items-center gap-2 border-t border-border px-3 text-left text-xs text-muted-foreground hover:bg-accent"
+        :aria-expanded="showSteps"
+        @click="showSteps = !showSteps"
+      >
+        <ChevronRight class="size-3.5 shrink-0 transition-transform" :class="{ 'rotate-90': showSteps }" />
+        <span class="shrink-0">{{ stepsLabel }}</span>
+        <span v-if="failed" class="shrink-0 text-destructive">· {{ failed }} fehlgeschlagen</span>
+        <span v-if="!showSteps && runningStep" class="min-w-0 truncate">· {{ runningStep }}</span>
+        <span class="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums">
+          {{ took }}
+          <LoaderCircle v-if="running" class="size-3.5 animate-spin" aria-label="Läuft" />
+        </span>
+      </button>
+      <div v-if="showSteps" class="border-t border-border px-1 py-1">
+        <ToolRow v-for="tool in tools" :key="tool.id" :tool="tool" :browser="!!browserAction(tool)" />
+      </div>
+    </figure>
+  </div>
 </template>

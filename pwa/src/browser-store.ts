@@ -1,5 +1,5 @@
 import { reactive, ref, shallowReactive, shallowRef } from 'vue'
-import type { BrowserActivity, BrowserControlState, BrowserFrame, BrowserFrameUpdate, BrowserTabInfo } from './shared/browser'
+import type { BrowserActivity, BrowserControlState, BrowserFrame, BrowserFrameUpdate, BrowserPage, BrowserTabInfo } from './shared/browser'
 import { BrowserEvent, BrowserInvoke } from './shared/browser-ipc'
 import type { RemoteBroadcast } from './shared/remote'
 
@@ -10,7 +10,7 @@ export interface BrowserRemote {
 
 /** Lines of a tab's log kept from its events: only the action that runs shows. */
 const LOG_KEPT = 50
-/** Pictures cards keep of the page as it was when their part of the chat was over. */
+/** Pictures (and pages) cards keep of the page as it was when their part of the chat was over. */
 const STILLS_KEPT = 16
 /**
  * A null that comes quicker than this didn't wait at the computer (a newer ask took its place, or an
@@ -80,6 +80,8 @@ export function createBrowserStore(remote: BrowserRemote) {
   const frames = shallowReactive(new Map<string, BrowserFrame>())
   /** Pictures cards keep of the page, by block, while this page is open. */
   const stills = shallowReactive(new Map<string, BrowserFrame>())
+  /** The page a card last showed, by block: agents close their tabs when done, the card still names it. */
+  const places = shallowReactive(new Map<string, BrowserPage>())
   const state = reactive({
     loaded: false,
     loading: false,
@@ -111,6 +113,7 @@ export function createBrowserStore(remote: BrowserRemote) {
     logs.clear()
     frames.clear()
     stills.clear()
+    places.clear()
     seqs.clear()
     for (const loop of loops.values()) loop.wake?.()
     loops.clear()
@@ -229,11 +232,21 @@ export function createBrowserStore(remote: BrowserRemote) {
 
   /** A card keeps the picture of the page as it last saw it; the oldest go beyond a few. */
   function keepStill(blockId: string, frame: BrowserFrame): void {
-    stills.delete(blockId)
-    stills.set(blockId, frame)
-    for (const id of stills.keys()) {
-      if (stills.size <= STILLS_KEPT) break
-      stills.delete(id)
+    keepFew(stills, blockId, frame)
+  }
+
+  /** A card keeps the page it last showed (title, address), for when its tab is gone. */
+  function keepPlace(blockId: string, page: BrowserPage): void {
+    const before = places.get(blockId)
+    if (before?.url !== page.url || before.title !== page.title) keepFew(places, blockId, { url: page.url, title: page.title })
+  }
+
+  function keepFew<T>(map: Map<string, T>, key: string, value: T): void {
+    map.delete(key)
+    map.set(key, value)
+    for (const id of map.keys()) {
+      if (map.size <= STILLS_KEPT) break
+      map.delete(id)
     }
   }
 
@@ -319,6 +332,7 @@ export function createBrowserStore(remote: BrowserRemote) {
     logs,
     frames,
     stills,
+    places,
     state,
     show,
     reset,
@@ -329,6 +343,7 @@ export function createBrowserStore(remote: BrowserRemote) {
     agentTab,
     activity,
     keepStill,
+    keepPlace,
     watchFrames,
   }
 }

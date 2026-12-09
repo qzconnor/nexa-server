@@ -30,7 +30,17 @@ watch(
 )
 
 const tabId = computed(() => browsers.agentTab(props.sessionId))
-const tab = computed(() => browsers.tab(tabId.value))
+/** The tab the live card follows; older cards were about a page of before, not the one now. */
+const tab = computed(() => (props.live ? browsers.tab(tabId.value) : null))
+// Agents close their tabs when they are done: the card keeps naming the page it showed.
+watch(
+  tab,
+  (now) => {
+    if (now) browsers.keepPlace(props.blockId, now)
+  },
+  { immediate: true },
+)
+const page = computed(() => tab.value ?? browsers.places.get(props.blockId) ?? null)
 const control = computed(() => (tabId.value ? browsers.controls.get(tabId.value) : undefined))
 const running = computed(() => props.tools.some((t) => t.status === 'running' || t.status === 'pending'))
 const acting = computed(() => props.live && (running.value || control.value?.busy === true))
@@ -108,7 +118,8 @@ const cardWidth = computed(() => (frame.value ? `min(100%, max(15rem, calc(${PIC
 
 const placeholder = computed(() => {
   if (!browsers.state.loaded) return 'Lädt …'
-  if (!tab.value) return 'Der Tab ist geschlossen.'
+  // The agent opens its tab with its first step in the page: until then there is none.
+  if (!tab.value) return acting.value ? 'Die Seite lädt …' : page.value ? 'Der Tab ist geschlossen.' : 'Keine Seite offen.'
   if (livePaused.value) return 'Livebild pausiert'
   if (!control.value) return 'Kein Bild der Seite.'
   if (acting.value || settling.value) return 'Die Seite lädt …'
@@ -117,7 +128,7 @@ const placeholder = computed(() => {
 })
 
 const address = computed(() => {
-  const url = tab.value?.url
+  const url = page.value?.url
   if (!url || url === BLANK_PAGE) return ''
   try {
     const parsed = new URL(url)
@@ -158,8 +169,8 @@ const runningStep = computed(() => {
   <figure ref="card" class="ml-auto overflow-hidden rounded-xl border border-border bg-card text-sm" :style="{ width: cardWidth }">
     <figcaption class="flex h-10 items-center gap-2 border-b border-border pr-1.5 pl-3">
       <Globe class="size-4 shrink-0 text-muted-foreground" />
-      <span class="min-w-0 truncate font-medium">{{ tab?.title || 'Browser' }}</span>
-      <span v-if="address" class="min-w-0 truncate font-mono text-xs text-muted-foreground" :title="tab?.url">{{ address }}</span>
+      <span class="min-w-0 truncate font-medium">{{ page?.title || 'Browser' }}</span>
+      <span v-if="address" class="min-w-0 truncate font-mono text-xs text-muted-foreground" :title="page?.url">{{ address }}</span>
       <button
         v-if="live && pictures && tab"
         type="button"

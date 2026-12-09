@@ -267,6 +267,16 @@ describe('browser store', () => {
     expect(remote.asked).toHaveLength(1)
   })
 
+  it('keeps the page a card showed, for when the agent closed its tab', async () => {
+    const { store } = await setup()
+    store.keepPlace('b1', tab('t1', 's1'))
+    store.onEvents(PC, [{ ch: BrowserEvent.tabs, args: [{ tabs: [], shown: {} }] }])
+    expect(store.agentTab('s1')).toBeNull()
+    expect(store.places.get('b1')).toEqual({ url: 'https://example.com/t1', title: 'Tab t1' })
+    store.show('OTHER')
+    expect(store.places.size).toBe(0)
+  })
+
   it('keeps the pictures of a few cards, the newest', async () => {
     const { store } = await setup()
     for (let i = 0; i < 20; i++) store.keepStill(`b${i}`, frame(i))

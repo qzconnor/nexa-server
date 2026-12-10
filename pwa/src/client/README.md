@@ -11,7 +11,8 @@ Byte, damit beide sich gleich verhalten, vor allem bei den Regeln der Mitgliedsc
 | `remote/remote-client.ts` | Kopie von `nexa-app/src/main/remote/remote-client.ts` |
 | `server-link/link-store.ts` | eigene: `Identity` mit nicht exportierbaren Schlüsseln, Speicher in IndexedDB |
 | `lib/typed-emitter.ts` | eigene: `TypedEmitter` der App ohne `node:events` |
-| `link-service.ts` | eigene: Koppeln per Kopplungscode als Steuerung, Verbindung, Speichern |
+| `link-service.ts` | eigene: Koppeln per Kopplungscode als Steuerung, Verbindung, Speichern, Ping |
+| `remote/remote-answers.ts` | eigene: beantwortet `device.info` anderer Geräte, alles andere mit `not-found` |
 | `index.ts` | eigene: ein Dienst und ein Remote-Client je Seite |
 
 Die Kopien nicht von Hand ändern, sondern in der App, danach `npm run sync:app`. Sie importieren `@shared/…`

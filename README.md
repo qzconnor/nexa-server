@@ -119,6 +119,11 @@ eigener Code.
 
 Stand:
 - Koppeln und Abmelden. Die Computer des Namespace stehen mit dem, was sie dem Handy erlauben.
+- Die Geräte des Namespace unter Einstellungen › Kopplung wie in der Desktop-App: was jedes ist, seit wann
+  es online ist, Prozessor, Arbeitsspeicher, Akku und Ping, aufgeklappt System, Version, Laufzeit und
+  Verkehr. Gefragt wird alle 5 Sekunden, solange die Einstellungen offen sind. Ab der Stufe „Prompts senden“
+  misst ein Computer auf Tipp seine Internetverbindung (Speedtest). Fragt ein anderes Gerät die Web-App,
+  sagt sie, was der Browser weiß: Handy, Tablet oder Browser, System, Kerne, Akku, Verbindung, Ping.
 - Die Chats eines Computers wie in der Seitenleiste der Desktop-App: mit Trennern, Projekten und den Ordnern,
   in denen die Chats arbeiten, mit Suche, darin was gerade läuft, wartet oder ungelesen ist. Umschaltbar
   zwischen „Alle“ und „Aktiv“ (nur die Chats, die laufen), jeweils mit ihrer Zahl. Auf- und Zuklappen gilt

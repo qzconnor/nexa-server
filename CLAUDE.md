@@ -87,6 +87,9 @@ Vor dem Abschluss einer Änderung: `npm run typecheck` und `npm test`.
   `pwa/src/browser-store.ts`: der Browser neben den Chats des gezeigten Computers (Tabs, wer steuert, was der
   Agent gerade tut, Livebild auf Abruf über `browser:next-frame`), für `components/chat/BrowserCard.vue`.
   `pwa/src/inbox-store.ts`: die Inbox über alle Computer (`sessions:inbox`, neu geholt nach Ereignissen).
+  `pwa/src/device-info-store.ts`: was die Geräte über sich sagen (`device.info`, alle 5 s, solange
+  `components/devices/` sie zeigt); `pwa/src/device-self.ts`: was dieser Browser darauf antwortet
+  (`client/remote/remote-answers.ts`).
   `pwa/src/watches.ts`: Host-Store und Inbox beobachten Computer gemeinsam über einen `setWatch`.
   Antworten auf Rückfragen gibt die Seite über `RESPONDER` (`components/chat/respond.ts`) an die Karten.
   Im Eingabefeld vervollständigt `@` Dateien (`pwa/src/project-files.ts`, `files:search-list` des Computers)

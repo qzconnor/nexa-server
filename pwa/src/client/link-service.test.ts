@@ -6,6 +6,7 @@
 
 import { keyIdOf, randomNamespaceKey } from '@shared/nexa-server/envelope'
 import { encodePairingCode } from '@shared/nexa-server/pairing-code'
+import { parseDeviceInfo } from '@shared/device-info'
 import { pushNotice, PUSH_KIND } from '@shared/push'
 import { RemoteKind, type RemoteHostInfo } from '@shared/remote'
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto'
@@ -16,8 +17,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { silentLogger } from '../../../src/log.ts'
 import { startServer, type RunningServer } from '../../../src/server.ts'
 import { Store } from '../../../src/store.ts'
+import { SelfInfo } from '../device-self'
 import { openPush, pushNotification } from '../push/open'
 import { LinkService } from './link-service'
+import { RemoteAnswers } from './remote/remote-answers'
 import { RemoteClient } from './remote/remote-client'
 import { ServerConnection } from './server-link/connection'
 import { DeviceChannel } from './server-link/device-channel'
@@ -106,9 +109,12 @@ async function startComputer(name = 'Desktop') {
     if (event.t === 'removed') void membership.removed(event.instance)
     else membership.instanceChanged(event.instance)
   })
+  /** What other devices answered this computer's requests. */
+  const responses: { from: string; data: unknown }[] = []
   connection.on('relayed', async (msg) => {
     if (!msg.kind.startsWith('rc.')) return void membership.receive(msg)
     const opened = await channel.receive(msg)
+    if (opened?.kind === RemoteKind.response) responses.push({ from: msg.from, data: opened.data })
     if (opened?.kind === RemoteKind.request && (opened.data as { m?: unknown }).m === 'hello') {
       await channel.send(msg.from, RemoteKind.response, { re: opened.id, r: { name, ...HELLO } })
     }
@@ -124,6 +130,7 @@ async function startComputer(name = 'Desktop') {
     connection,
     membership,
     channel,
+    responses,
     /** What „Gerät hinzufügen“ shows. */
     async pairingCode(url = server.url): Promise<string> {
       const answer = await connection.request({ t: 'invite' })
@@ -193,6 +200,37 @@ describe('LinkService', () => {
     await until(() => computer.membership.isMember(link.getState().instance!), 'the phone to be a member at the computer')
 
     expect(await remote.request(computer.instance, 'hello', {})).toEqual({ name: 'Werkstatt', ...HELLO })
+  })
+
+  it('tells a computer what it is, with its ping and since when it is online', async () => {
+    const computer = await startComputer()
+    const { link } = startLink()
+    await link.init()
+    expect(link.onlineSince()).toBeNull()
+    expect(await link.ping()).toBeNull()
+    const self = new SelfInfo({
+      version: '0.2.0',
+      ping: () => link.ping(),
+      onlineSince: () => link.onlineSince(),
+      navigator: { userAgent: 'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0', maxTouchPoints: 5 },
+      screen: { width: 412, height: 915 },
+    })
+    const answers = new RemoteAnswers({ sendToDevice: (to, kind, data) => link.sendToDevice(to, kind, data), info: () => self.info() })
+    link.on('deviceMessage', (from, _kind, id, data) => void answers.answer(from, id, data))
+    await link.pair({ code: await computer.pairingCode(), name: 'iPhone' })
+    const phone = link.getState().instance!
+    await until(() => computer.membership.isMember(phone), 'the phone to be a member at the computer')
+    expect(link.onlineSince()).toBeLessThanOrEqual(Date.now())
+
+    const asked = (await computer.channel.send(phone, RemoteKind.request, { m: 'device.info', p: {} }))!
+    await until(() => computer.responses.length > 0, 'the answer')
+    const { from, data } = computer.responses[0]!
+    expect(from).toBe(phone)
+    const info = parseDeviceInfo((data as { re: string; r: unknown }).r)
+    expect((data as { re: string }).re).toBe(asked)
+    expect(info).toMatchObject({ kind: 'phone', os: 'Android 14', version: '0.2.0', speedTest: false })
+    expect(info?.net.ping).toBeGreaterThanOrEqual(0)
+    expect(info?.online).toBeGreaterThanOrEqual(0)
   })
 
   it('fails what waits for an answer as soon as the connection goes, and logs in again', async () => {

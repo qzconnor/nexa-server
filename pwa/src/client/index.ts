@@ -1,4 +1,7 @@
+import { RemoteKind } from '@shared/remote'
+import { SelfInfo } from '../device-self'
 import { LinkService } from './link-service'
+import { RemoteAnswers } from './remote/remote-answers'
 import { RemoteClient } from './remote/remote-client'
 
 // Protocol-level only, like the desktop's log: ids, kinds and errors, never content.
@@ -13,8 +16,22 @@ export const remote = new RemoteClient({
   log,
 })
 
-// A controller answers no requests: the computers send it none (role `controller`), only answers and events.
-link.on('deviceMessage', (from, kind, _id, data) => remote.onDeviceMessage(from, kind, data))
+/** What this browser tells the other devices about itself (`device.info`), and this page's settings. */
+export const selfInfo = new SelfInfo({
+  version: __NEXA_VERSION__,
+  ping: () => link.ping(),
+  onlineSince: () => link.onlineSince(),
+  navigator,
+  screen,
+})
+
+const answers = new RemoteAnswers({ sendToDevice: (to, kind, data) => link.sendToDevice(to, kind, data), info: () => selfInfo.info(), log })
+
+// The only request a controller answers is what it is (`device.info`); the rest are answers and events.
+link.on('deviceMessage', (from, kind, id, data) => {
+  if (kind === RemoteKind.request) void answers.answer(from, id, data)
+  else remote.onDeviceMessage(from, kind, data)
+})
 link.on('deviceSendFailed', (id, code) => remote.onSendFailed(id, code))
 link.on('connected', () => remote.onConnected())
 // Answers would come on the connection that went: what waits for one fails now, not after its timeout.

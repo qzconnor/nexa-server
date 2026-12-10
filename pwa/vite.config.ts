@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build, defineConfig, type Plugin } from 'vite'
 
@@ -7,6 +8,8 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 // The app's alias, so its client files (src/client) come over unchanged.
 const alias = { '@shared': fileURLToPath(new URL('./src/shared', import.meta.url)) }
 const target = 'es2023'
+// The web app ships with the server: its version is the server's (`device.info` tells it to the others).
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
 
 /**
  * The service worker as one classic script at /app/sw.js: its scope is the folder it is served from, it
@@ -56,6 +59,7 @@ export default defineConfig({
   base: '/app/',
   plugins: [vue(), tailwindcss(), serviceWorker()],
   resolve: { alias },
+  define: { __NEXA_VERSION__: JSON.stringify(version) },
   build: {
     outDir: fileURLToPath(new URL('../dist/app', import.meta.url)),
     emptyOutDir: true,

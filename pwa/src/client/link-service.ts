@@ -92,6 +92,8 @@ interface Active {
   /** The server's time at login and `performance.now()` then, to tell whose clock is off. */
   clock: { server: number; mono: number } | null
   limits: ServerLimits
+  /** When the current login came (this device's clock); null while not online. */
+  onlineAt: number | null
 }
 
 type Events = {
@@ -293,6 +295,27 @@ export class LinkService extends TypedEmitter<Events> {
     return this.active?.limits ?? DEFAULT_SERVER_LIMITS
   }
 
+  /** Since when this device is connected to its server without a break; null while it isn't. */
+  onlineSince(): number | null {
+    return this.active?.connection.status === 'online' ? this.active.onlineAt : null
+  }
+
+  /**
+   * The round trip to the server now (ms), with the smallest request it answers (`instances`), as the
+   * desktop measures it; null while not connected or when no answer came.
+   */
+  async ping(): Promise<number | null> {
+    const connection = this.active?.connection
+    if (!connection || connection.status !== 'online') return null
+    const start = performance.now()
+    try {
+      await connection.request({ t: 'instances' })
+    } catch {
+      return null
+    }
+    return Math.round(performance.now() - start)
+  }
+
   private connected(): ServerConnection {
     const connection = this.active?.connection
     if (!connection || connection.status !== 'online') throw new ServerError('offline', 'not connected')
@@ -335,12 +358,14 @@ export class LinkService extends TypedEmitter<Events> {
       leaving: false,
       clock: null,
       limits: DEFAULT_SERVER_LIMITS,
+      onlineAt: null,
     }
     let wasOnline = false
     active.offs.push(
       connection.on('status', (status) => {
         const lost = wasOnline && status !== 'online'
         wasOnline = status === 'online'
+        if (!wasOnline) active.onlineAt = null
         this.changed()
         if (lost) this.emit('disconnected')
       }),
@@ -351,6 +376,7 @@ export class LinkService extends TypedEmitter<Events> {
         if (self) link.name = self.name
         // The server stamps this device's `lastSeen` at login, just before `ready`: its clock, give or take the trip.
         active.clock = self?.lastSeen ? { server: self.lastSeen, mono: performance.now() } : null
+        active.onlineAt = Date.now()
         this.scheduleSave()
         void membership.ready(ready.instances)
         this.changed()

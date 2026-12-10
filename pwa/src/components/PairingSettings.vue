@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { LoaderCircle, LogOut } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { link } from '../client'
+import { useDeviceInfo } from '../device-info-store'
 import { isPaired, linkState } from '../link'
+import DeviceRow from './devices/DeviceRow.vue'
+
+/** Durations and „zuletzt online“ count on between the devices' answers. */
+const TICK_MS = 15_000
 
 const STATUS: Record<string, string> = {
   connecting: 'Verbinde …',
@@ -15,6 +20,12 @@ const STATUS: Record<string, string> = {
 const paired = computed(() => isPaired(linkState.value))
 const confirming = ref(false)
 const leaving = ref(false)
+
+// What the devices tell about themselves, asked every few seconds while the settings are open.
+useDeviceInfo(() => linkState.value.devices.map((device) => device.id))
+const now = ref(Date.now())
+const ticker = setInterval(() => (now.value = Date.now()), TICK_MS)
+onScopeDispose(() => clearInterval(ticker))
 
 async function unpair(): Promise<void> {
   leaving.value = true
@@ -54,17 +65,7 @@ async function unpair(): Promise<void> {
 
       <h3 class="px-1 pt-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Geräte im Namespace</h3>
       <ul class="divide-y divide-border rounded-xl border border-border bg-card text-sm">
-        <li v-for="device in linkState.devices" :key="device.id" class="flex items-center gap-3 px-4 py-3">
-          <span
-            class="size-2 shrink-0 rounded-full"
-            :class="device.online ? 'bg-success' : 'bg-muted-foreground/40'"
-            :aria-label="device.online ? 'online' : 'offline'"
-          />
-          <span class="min-w-0 flex-1 truncate">{{ device.name }}</span>
-          <span class="shrink-0 text-muted-foreground">
-            {{ device.self ? 'dieses Gerät' : device.role === 'host' ? 'Computer' : 'Steuerung' }}
-          </span>
-        </li>
+        <DeviceRow v-for="device in linkState.devices" :key="device.id" :device="device" :link-online="linkState.status === 'online'" :now="now" />
       </ul>
 
       <div class="rounded-xl border border-border bg-card p-4 text-sm">
